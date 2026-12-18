@@ -30,7 +30,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-__version__ = '1.0.5'
+__version__ = '1.0.6'
 
 MIN_PYTHON = (3, 11)
 PROJECT_NAME_PLACEHOLDER = '__PROJECT_NAME__'
