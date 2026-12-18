@@ -24,12 +24,13 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import webbrowser
 import zipfile
 from pathlib import Path
 
-__version__ = '1.0.4'
+__version__ = '1.0.5'
 
 MIN_PYTHON = (3, 11)
 PROJECT_NAME_PLACEHOLDER = '__PROJECT_NAME__'
@@ -108,8 +109,264 @@ TRANSLITERATION = {
 }
 
 
+def enable_windows_ansi():
+    if os.name != 'nt':
+        return
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)
+        mode = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+    except Exception:
+        pass
+
+
+class Console:
+    """Аккуратный вывод в терминал с безопасным fallback для логов."""
+
+    WIDTH = 64
+    COLORS = {
+        'red': '31',
+        'green': '32',
+        'yellow': '33',
+        'blue': '34',
+        'magenta': '35',
+        'cyan': '36',
+        'white': '37',
+        'gray': '90',
+    }
+
+    def __init__(self):
+        self.plain = not sys.stdout.isatty()
+        self.verbose = False
+        self.animate = False
+        self.unicode = sys.stdout.isatty()
+
+    def configure(self, plain=False, verbose=False):
+        no_color = 'NO_COLOR' in os.environ
+        dumb_term = os.environ.get('TERM', '').lower() == 'dumb'
+        self.plain = (
+            bool(plain)
+            or no_color
+            or dumb_term
+            or not sys.stdout.isatty()
+        )
+        self.verbose = verbose
+        self.animate = sys.stdout.isatty() and not self.plain
+        self.unicode = not self.plain
+        if os.name == 'nt' and not self.plain:
+            enable_windows_ansi()
+
+    def color(self, text, color=None, bold=False, dim=False):
+        if self.plain or (color is None and not bold and not dim):
+            return text
+        codes = []
+        if bold:
+            codes.append('1')
+        if dim:
+            codes.append('2')
+        if color:
+            codes.append(self.COLORS[color])
+        return f'\033[{";".join(codes)}m{text}\033[0m'
+
+    def bold(self, text):
+        return self.color(text, bold=True)
+
+    def dim(self, text):
+        return self.color(text, dim=True)
+
+    def cyan(self, text):
+        return self.color(text, 'cyan')
+
+    def mark(self, kind):
+        unicode_marks = {
+            'ok': '✔',
+            'warn': '⚠',
+            'error': '✖',
+            'info': 'ℹ',
+            'arrow': '→',
+            'dot': '•',
+            'prompt': '?',
+        }
+        ascii_marks = {
+            'ok': '[ok]',
+            'warn': '[!]',
+            'error': '[x]',
+            'info': '[i]',
+            'arrow': '->',
+            'dot': '*',
+            'prompt': '?',
+        }
+        return (unicode_marks if self.unicode else ascii_marks)[kind]
+
+    def rule(self, char=None):
+        if char is None:
+            char = '─' if self.unicode else '-'
+        print(self.dim(char * self.WIDTH))
+
+    def section(self, title):
+        print()
+        self.rule()
+        print(self.color(title, 'cyan', bold=True))
+        self.rule()
+
+    def step(self, index, total, title):
+        print()
+        counter = f'[{index}/{total}]'
+        filled = round(10 * index / total)
+        if self.unicode:
+            bar = '█' * filled + '░' * (10 - filled)
+        else:
+            bar = '#' * filled + '.' * (10 - filled)
+        print(
+            f'{self.color(counter, "cyan", bold=True)} '
+            f'{self.color(bar, "cyan")} {self.bold(title)}'
+        )
+
+    def kv(self, key, value, width=20):
+        print(f'  {self.dim(key.ljust(width))} {value}')
+
+    def info(self, text):
+        print(f'  {self.color(self.mark("info"), "blue")} {text}')
+
+    def hint(self, text):
+        print(f'  {self.dim(text)}')
+
+    def ok(self, text):
+        print(f'  {self.color(self.mark("ok"), "green")} {text}')
+
+    def warn(self, text):
+        print(f'  {self.color(self.mark("warn"), "yellow")} {text}')
+
+    def error(self, text):
+        mark = self.color(self.mark('error'), 'red', bold=True)
+        print(f'  {mark} {self.color(text, "red")}', file=sys.stderr)
+
+    def action(self, text):
+        print(f'  {self.color(self.mark("arrow"), "cyan")} {text}', flush=True)
+
+    def command(self, command):
+        line = ' '.join(str(part) for part in command)
+        print(f'  {self.dim("$ " + line)}', flush=True)
+
+    def shell(self, command):
+        print(f'  {self.cyan(command)}')
+
+    def prompt(self, text, default=None):
+        suffix = ''
+        if default is not None:
+            suffix = f' {self.dim(f"[{default}]")}'
+        mark = self.color(self.mark('prompt'), 'cyan', bold=True)
+        return input(f'{mark} {text}{suffix}: ')
+
+    def ask(self, text, default=None):
+        return self.prompt(text, default=default).strip()
+
+    def banner(self):
+        lines = [
+            'Django Project Generator',
+            f'v{__version__} · создание готового проекта',
+        ]
+        if self.unicode:
+            top = '╭' + '─' * (self.WIDTH - 2) + '╮'
+            bottom = '╰' + '─' * (self.WIDTH - 2) + '╯'
+            side = '│'
+        else:
+            top = '+' + '-' * (self.WIDTH - 2) + '+'
+            bottom = top
+            side = '|'
+        print(self.color(top, 'cyan'))
+        for line in lines:
+            padded = line.ljust(self.WIDTH - 4)
+            print(
+                self.color(side, 'cyan')
+                + ' '
+                + padded
+                + ' '
+                + self.color(side, 'cyan')
+            )
+        print(self.color(bottom, 'cyan'))
+        self.kv('Целевой каталог', str(BASE_DIR))
+        self.kv('Режим', 'единый .pyz' if IS_ZIPAPP else 'исходники')
+        self.hint('Совет: Ctrl+C прерывает генерацию в любой момент.')
+
+    def spinner(self, text):
+        return Spinner(self, text)
+
+    def dump_output(self, stdout='', stderr=''):
+        chunks = []
+        if stdout and stdout.strip():
+            chunks.append(('stdout', stdout))
+        if stderr and stderr.strip():
+            chunks.append(('stderr', stderr))
+        for label, text in chunks:
+            lines = text.rstrip().splitlines()
+            if len(lines) > 40:
+                lines = ['...'] + lines[-40:]
+            print(self.dim(f'  {label}:'))
+            for line in lines:
+                print(self.dim(f'    {line}'))
+
+
+class Spinner:
+    FRAMES = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+    ASCII_FRAMES = '|/-\\'
+
+    def __init__(self, console, text):
+        self.console = console
+        self.text = text
+        self.started = time.monotonic()
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.enabled = console.animate
+
+    def start(self):
+        if not self.enabled:
+            self.console.action(self.text)
+            return
+        self.thread = threading.Thread(target=self.spin, daemon=True)
+        self.thread.start()
+
+    def spin(self):
+        frames = self.FRAMES if self.console.unicode else self.ASCII_FRAMES
+        index = 0
+        while not self.stop_event.is_set():
+            elapsed = time.monotonic() - self.started
+            frame = frames[index % len(frames)]
+            line = f'{frame} {self.text}  {elapsed:.0f} с'
+            sys.stdout.write('\r\x1b[K' + self.console.dim(line))
+            sys.stdout.flush()
+            index += 1
+            self.stop_event.wait(0.1)
+        sys.stdout.write('\r\x1b[K')
+        sys.stdout.flush()
+
+    def stop(self):
+        if not self.enabled:
+            return
+        self.stop_event.set()
+        if self.thread:
+            self.thread.join(timeout=1.0)
+
+
+class Steps:
+    def __init__(self, total):
+        self.total = total
+        self.current = 0
+
+    def next(self, title):
+        self.current += 1
+        UI.step(self.current, self.total, title)
+
+
+UI = Console()
+
+
 def fail(message, code=1):
-    print(f'\nОШИБКА: {message}', file=sys.stderr)
+    UI.error(message)
     raise SystemExit(code)
 
 
@@ -171,6 +428,18 @@ def parse_args():
         help='не открывать браузер автоматически',
     )
     parser.add_argument(
+        '--plain',
+        '--no-color',
+        action='store_true',
+        help='без цветов, рамок и анимации (для логов и CI)',
+    )
+    parser.add_argument(
+        '-v',
+        '--verbose',
+        action='store_true',
+        help='показывать команды и полный вывод подпроцессов',
+    )
+    parser.add_argument(
         '--version',
         action='version',
         version=f'%(prog)s {__version__}',
@@ -212,7 +481,7 @@ def prepare_resources():
         VIRTUALENV_PYZ = SCRIPT_DIR / 'virtualenv.pyz'
         return
 
-    _TEMP_DIR = Path(tempfile.mkdtemp(prefix='create_django_project_'))
+    _TEMP_DIR = Path(tempfile.mkdtemp(prefix='django_project_generator_'))
     atexit.register(shutil.rmtree, _TEMP_DIR, ignore_errors=True)
 
     with zipfile.ZipFile(ARCHIVE_PATH) as archive:
@@ -232,11 +501,12 @@ def prepare_resources():
 
 
 def run_self_test():
-    print(f'Версия       : {__version__}')
-    print(f'Режим        : {"zipapp" if IS_ZIPAPP else "исходники"}')
+    UI.section(f'Самопроверка · v{__version__}')
+    UI.kv('Версия', __version__)
+    UI.kv('Режим', 'zipapp' if IS_ZIPAPP else 'исходники')
     if IS_ZIPAPP:
-        print(f'Архив        : {ARCHIVE_PATH}')
-    print(f'Scaffold     : {SCAFFOLD_DIR}')
+        UI.kv('Архив', str(ARCHIVE_PATH))
+    UI.kv('Scaffold', str(SCAFFOLD_DIR))
     check_scaffold()
 
     required = (
@@ -255,13 +525,13 @@ def run_self_test():
             fail(f'В scaffold отсутствует обязательный файл: {relative}')
 
     files = [path for path in SCAFFOLD_DIR.rglob('*') if path.is_file()]
-    print(f'Файлов       : {len(files)}')
+    UI.kv('Файлов', str(len(files)))
 
     global BASE_DIR, SRC_DIR
     old_base, old_src = BASE_DIR, SRC_DIR
     try:
         with tempfile.TemporaryDirectory(
-            prefix='create_django_project_copy_'
+            prefix='django_project_generator_copy_'
         ) as tmp:
             BASE_DIR = Path(tmp)
             SRC_DIR = BASE_DIR / 'src'
@@ -279,7 +549,7 @@ def run_self_test():
                     fail(f'Самопроверка: не найден {path}')
     finally:
         BASE_DIR, SRC_DIR = old_base, old_src
-    print('Копирование  : ок')
+    UI.ok('Копирование scaffold: ок')
 
     if VIRTUALENV_PYZ.is_file():
         if not zipfile.is_zipfile(VIRTUALENV_PYZ):
@@ -287,19 +557,15 @@ def run_self_test():
         with zipfile.ZipFile(VIRTUALENV_PYZ) as archive:
             if '__main__.py' not in archive.namelist():
                 fail('virtualenv.pyz повреждён: нет __main__.py.')
-        print(f'virtualenv   : {VIRTUALENV_PYZ.stat().st_size} байт')
+        UI.ok(f'virtualenv: {VIRTUALENV_PYZ.stat().st_size} байт')
     else:
-        print('virtualenv   : не найден (резервный способ недоступен)')
+        UI.warn('virtualenv не найден (резервный способ недоступен)')
 
-    print('Самопроверка пройдена.')
+    UI.ok('Самопроверка пройдена.')
 
 
 def print_banner():
-    print('=' * 64)
-    print('Генератор Django-проекта')
-    print('=' * 64)
-    print(f'Целевой каталог: {BASE_DIR}')
-    print(f'Режим          : {"единый .pyz" if IS_ZIPAPP else "исходники"}')
+    UI.banner()
 
 
 def check_python():
@@ -318,9 +584,9 @@ def check_scaffold():
     if not (SCAFFOLD_DIR / 'requirements.txt').is_file():
         fail('В scaffold отсутствует requirements.txt.')
     if not VIRTUALENV_PYZ.is_file():
-        print(
-            'Внимание: virtualenv.pyz не найден. '
-            'Резервный способ создания виртуального окружения будет недоступен.'
+        UI.warn(
+            'virtualenv.pyz не найден. '
+            'Резервный способ создания окружения будет недоступен.'
         )
 
 
@@ -335,8 +601,8 @@ def check_target():
 def check_template_repo():
     markers = ('public_html', 'archive', '.planning')
     if any((BASE_DIR / marker).exists() for marker in markers):
-        print(
-            '\nВнимание: целевой каталог похож на исходный проект-шаблон. '
+        UI.warn(
+            'Целевой каталог похож на исходный проект-шаблон. '
             'Убедитесь, что выбрали правильный каталог для нового проекта.'
         )
         if not ask_yes_no('Продолжить?', default=False):
@@ -384,45 +650,53 @@ def validate_project_name(name):
 
 def ask_project_name():
     default = default_project_name()
+    UI.hint('snake_case, латиница; например: my_project')
     while True:
-        answer = input(
-            f'Имя проекта (snake_case, латиница) [{default}]: '
-        ).strip()
+        answer = UI.ask('Имя проекта', default=default)
         name = answer or default
         if validate_project_name(name):
             return name
-        print(
-            'Некорректное имя. Используйте латиницу, цифры и подчёркивания; '
-            'имя должно начинаться с буквы и не совпадать с именами '
-            'стандартных приложений.'
+        UI.error('Некорректное имя проекта.')
+        suggested = sanitize_project_name(name)
+        if suggested != name and validate_project_name(suggested):
+            UI.hint(f'Можно использовать: {suggested}')
+        UI.hint(
+            'Нужны латиница, цифры и подчёркивания; имя начинается с буквы '
+            'и не совпадает с именами стандартных приложений.'
         )
 
 
 def ask_yes_no(prompt, default=True):
-    suffix = '[Y/n]' if default else '[y/N]'
-    answer = input(f'{prompt} {suffix}: ').strip().lower()
+    suffix = 'Y/n' if default else 'y/N'
+    answer = UI.ask(prompt, default=suffix).lower()
     if not answer:
         return default
     return answer in {'y', 'yes', 'д', 'да'}
 
 
 def ask_email():
+    UI.hint('Например: admin@example.com')
     while True:
-        email = input('E-mail суперпользователя: ').strip()
+        email = UI.ask('E-mail суперпользователя')
         if re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
             return email
-        print('Некорректный e-mail. Попробуйте ещё раз.')
+        UI.error('Некорректный e-mail. Попробуйте ещё раз.')
 
 
 def ask_password():
+    mark = UI.color(UI.mark('prompt'), 'cyan', bold=True)
+    UI.hint(
+        'Минимум 8 символов. Django дополнительно проверит надёжность '
+        'после установки зависимостей.'
+    )
     while True:
-        password = getpass.getpass('Пароль суперпользователя: ')
+        password = getpass.getpass(f'{mark} Пароль суперпользователя: ')
         if len(password) < 8:
-            print('Пароль должен содержать минимум 8 символов.')
+            UI.error('Пароль должен содержать минимум 8 символов.')
             continue
-        confirm = getpass.getpass('Повторите пароль: ')
+        confirm = getpass.getpass(f'{mark} Повторите пароль: ')
         if password != confirm:
-            print('Пароли не совпадают.')
+            UI.error('Пароли не совпадают.')
             continue
         return password
 
@@ -450,33 +724,38 @@ def choose_django_version():
         )
 
     if python_version > (3, 14):
-        print(
-            'Внимание: Python новее 3.14 официально не проверялся '
+        UI.warn(
+            'Python новее 3.14 официально не проверялся '
             'с выбранными версиями Django.'
         )
 
     if len(available) == 1:
         choice = available[0]
-        print(
+        UI.info(
             f'Для Python {sys.version.split()[0]} доступен только '
             f'{choice["label"]}.'
         )
         if python_version < (3, 12):
-            print('Django 6.x требует Python 3.12 или новее.')
+            UI.hint('Django 6.x требует Python 3.12 или новее.')
         return choice
 
-    print('\nВыберите версию Django:')
+    UI.section('Версия Django')
+    UI.kv('Python', sys.version.split()[0])
     for index, choice in enumerate(available, start=1):
-        print(f'  {index}) {choice["label"]}')
-        print(f'     {choice["description"]}')
+        print(
+            f'  {UI.color(str(index), "cyan", bold=True)}) '
+            f'{UI.bold(choice["label"])}'
+        )
+        print(f'     {UI.dim(choice["description"])}')
+    UI.hint('По умолчанию — первый вариант.')
 
     while True:
-        answer = input(f'Вариант [1]: ').strip()
+        answer = UI.ask('Вариант', default='1')
         if not answer:
             return available[0]
         if answer.isdigit() and 1 <= int(answer) <= len(available):
             return available[int(answer) - 1]
-        print('Введите номер варианта из списка.')
+        UI.error('Введите номер варианта из списка.')
 
 
 def venv_python():
@@ -501,26 +780,64 @@ def venv_environment():
     return env
 
 
-def run_command(command, cwd=None, env=None, capture=False, check=True, quiet=False):
+def run_command(
+    command,
+    cwd=None,
+    env=None,
+    capture=False,
+    check=True,
+    quiet=False,
+    status=None,
+):
     if env is None:
         env = os.environ.copy()
     env.setdefault('PYTHONUTF8', '1')
     env.setdefault('PYTHONIOENCODING', 'utf-8')
     env.setdefault('PIP_DISABLE_PIP_VERSION_CHECK', '1')
 
+    spinner = None
     if not quiet:
-        print(f'\n> {" ".join(str(part) for part in command)}')
+        if UI.verbose:
+            UI.command(command)
+            if status:
+                UI.action(status)
+        elif status:
+            if capture:
+                spinner = UI.spinner(status)
+                spinner.start()
+            else:
+                UI.action(status)
+        else:
+            UI.command(command)
     sys.stdout.flush()
-    return subprocess.run(
-        [str(part) for part in command],
-        cwd=str(cwd) if cwd else None,
-        env=env,
-        check=check,
-        capture_output=capture,
-        text=True,
-        encoding='utf-8',
-        errors='replace',
-    )
+
+    try:
+        result = subprocess.run(
+            [str(part) for part in command],
+            cwd=str(cwd) if cwd else None,
+            env=env,
+            check=check,
+            capture_output=capture,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+        )
+    except subprocess.CalledProcessError as exc:
+        if spinner is not None:
+            spinner.stop()
+            spinner = None
+        if capture:
+            UI.dump_output(exc.stdout, exc.stderr)
+        raise
+    except OSError as exc:
+        if spinner is not None:
+            spinner.stop()
+            spinner = None
+        fail(f'Не удалось запустить команду: {exc}')
+    finally:
+        if spinner is not None:
+            spinner.stop()
+    return result
 
 
 def pip_works(python_exe):
@@ -559,55 +876,52 @@ def remove_env_dir():
 
 
 def create_env_with_venv():
-    print(f'\nСоздаю виртуальное окружение: {ENV_DIR} (python -m venv)')
     result = run_command(
         [sys.executable, '-m', 'venv', ENV_DIR],
-        capture=True,
+        capture=not UI.verbose,
         check=False,
+        status=f'Создаю виртуальное окружение (python -m venv): {ENV_DIR}',
     )
     if result.returncode != 0:
-        print('Не удалось создать окружение через python -m venv.')
-        message = (result.stderr or result.stdout or '').strip()
-        if message:
-            print(message)
+        UI.warn('python -m venv не сработал — переключаюсь на резервный способ.')
+        if UI.verbose:
+            UI.dump_output(result.stdout, result.stderr)
         return False
     if env_usable(venv_python()):
         return True
-    print('python -m venv создал папку env, но pip в окружении недоступен.')
+    UI.warn('python -m venv создал env, но pip в окружении недоступен.')
     return False
 
 
 def create_env_with_virtualenv_pyz():
     pyz = find_virtualenv_pyz()
     if pyz is None:
-        print('Файл virtualenv.pyz не найден — резервный способ недоступен.')
+        UI.warn('virtualenv.pyz не найден — резервный способ недоступен.')
         return False
 
     if ENV_DIR.exists():
         remove_env_dir()
 
-    print(f'\nСоздаю виртуальное окружение: {ENV_DIR} (virtualenv.pyz)')
     result = run_command(
         [sys.executable, str(pyz), str(ENV_DIR)],
-        capture=True,
+        capture=not UI.verbose,
         check=False,
+        status=f'Создаю виртуальное окружение (virtualenv.pyz): {ENV_DIR}',
     )
     if result.returncode != 0:
-        print('Не удалось создать окружение через virtualenv.pyz.')
-        message = (result.stderr or result.stdout or '').strip()
-        if message:
-            print(message)
+        UI.warn('virtualenv.pyz не сработал.')
+        UI.dump_output(result.stdout, result.stderr)
         return False
     if env_usable(venv_python()):
         return True
-    print('virtualenv.pyz создал папку env, но pip в окружении недоступен.')
+    UI.warn('virtualenv.pyz создал env, но pip в окружении недоступен.')
     return False
 
 
 def create_env():
     if create_env_with_venv():
         return True
-    print('\nПробую резервный способ через virtualenv.pyz...')
+    UI.warn('Пробую резервный способ через virtualenv.pyz...')
     if create_env_with_virtualenv_pyz():
         return True
     return False
@@ -623,11 +937,11 @@ def prepare_venv():
                 default=True,
             ):
                 fail('Генерация отменена пользователем.')
-            print(f'Использую существующее окружение: {ENV_DIR}')
+            UI.info(f'Использую существующее окружение: {ENV_DIR}')
             return python_exe
-        print(
-            'Папка env существует, но не похожа на рабочее виртуальное '
-            'окружение (нет python или pip).'
+        UI.warn(
+            'Папка env существует, но не похожа на рабочее окружение '
+            '(нет python или pip).'
         )
         if not ask_yes_no(
             'Пересоздать виртуальное окружение env?',
@@ -672,16 +986,18 @@ def write_requirements(django_version):
 
     requirements_path = BASE_DIR / 'requirements.txt'
     requirements_path.write_text('\n'.join(updated) + '\n', encoding='utf-8')
-    print(f'Записан requirements.txt с Django {django_version}.')
+    UI.info(f'requirements.txt: Django {django_version}')
     return requirements_path
 
 
 def install_requirements(python_exe, requirements_path):
-    print('\nУстанавливаю зависимости. Это может занять несколько минут...')
+    UI.hint('Установка зависимостей может занять несколько минут.')
     run_command(
         [python_exe, '-m', 'pip', 'install', '-r', requirements_path],
         cwd=BASE_DIR,
         env=venv_environment(),
+        capture=not UI.verbose,
+        status='Устанавливаю зависимости (pip)',
     )
 
 
@@ -692,8 +1008,13 @@ def create_startproject(project_name, python_exe):
         command = [django_admin, 'startproject', project_name, '.']
     else:
         command = [python_exe, '-m', 'django', 'startproject', project_name, '.']
-    run_command(command, cwd=SRC_DIR, env=venv_environment())
-    print(f'Создан Django-проект {project_name} в {SRC_DIR}.')
+    run_command(
+        command,
+        cwd=SRC_DIR,
+        env=venv_environment(),
+        capture=not UI.verbose,
+        status=f'Создаю Django-проект {project_name}',
+    )
 
 
 def copy_scaffold(project_name, quiet=False):
@@ -717,9 +1038,6 @@ def copy_scaffold(project_name, quiet=False):
     gitignore = SCAFFOLD_DIR / '.gitignore'
     if gitignore.is_file():
         shutil.copy2(gitignore, BASE_DIR / '.gitignore')
-
-    if not quiet:
-        print('Кастомные файлы scaffold скопированы в src.')
 
 
 def replace_placeholders(project_name):
@@ -762,7 +1080,7 @@ def write_env(site_name):
 
     env_path = SRC_DIR / '.env'
     env_path.write_text(content, encoding='utf-8')
-    print(f'Создан {env_path}.')
+    UI.info(f'Создан {env_path}')
 
 
 def manage_command(
@@ -772,6 +1090,7 @@ def manage_command(
     extra_env=None,
     check=True,
     quiet=False,
+    status=None,
 ):
     env = venv_environment()
     if extra_env:
@@ -783,6 +1102,7 @@ def manage_command(
         capture=capture,
         check=check,
         quiet=quiet,
+        status=status,
     )
 
 
@@ -821,13 +1141,27 @@ def ensure_valid_password(python_exe, password):
         valid, message = validate_password_with_django(python_exe, password)
         if valid:
             return password
-        print(f'Пароль не прошёл валидацию Django: {message}')
+        UI.warn(f'Пароль не прошёл валидацию Django: {message}')
+        UI.hint('Придумайте другой пароль.')
         password = ask_password()
 
 
 def makemigrations(python_exe):
-    manage_command(python_exe, 'makemigrations', 'users', '--noinput')
-    manage_command(python_exe, 'migrate', '--noinput')
+    manage_command(
+        python_exe,
+        'makemigrations',
+        'users',
+        '--noinput',
+        capture=not UI.verbose,
+        status='Создаю миграции',
+    )
+    manage_command(
+        python_exe,
+        'migrate',
+        '--noinput',
+        capture=not UI.verbose,
+        status='Применяю миграции',
+    )
 
 
 def create_superuser(python_exe, email, password):
@@ -839,11 +1173,18 @@ def create_superuser(python_exe, email, password):
             'DJANGO_SUPERUSER_EMAIL': email,
             'DJANGO_SUPERUSER_PASSWORD': password,
         },
+        capture=not UI.verbose,
+        status='Создаю суперпользователя',
     )
 
 
 def run_checks(python_exe):
-    manage_command(python_exe, 'check')
+    manage_command(
+        python_exe,
+        'check',
+        capture=not UI.verbose,
+        status='Проверяю проект (manage.py check)',
+    )
 
 
 def cleanup_scaffold():
@@ -858,34 +1199,35 @@ def cleanup_scaffold():
         default=True,
     ):
         shutil.rmtree(SCAFFOLD_DIR)
-        print('Папка scaffold удалена.')
+        UI.ok('Папка scaffold удалена.')
     else:
-        print('Папка scaffold оставлена.')
+        UI.info('Папка scaffold оставлена.')
 
 
-def print_summary(project_name, django_version, email, port):
+def print_summary(project_name, django_version, email, port, elapsed=None):
     activate = (
         r'env\Scripts\activate'
         if os.name == 'nt'
         else 'source env/bin/activate'
     )
-    print('\n' + '=' * 64)
-    print('Проект успешно создан!')
-    print('=' * 64)
-    print(f'Каталог проекта : {SRC_DIR}')
-    print(f'Пакет настроек  : {project_name}')
-    print(f'Django          : {django_version}')
-    print(f'Python          : {sys.version.split()[0]}')
-    print(f'Окружение       : {ENV_DIR}')
-    print(f'Суперпользователь: {email}')
-    print(f'.env            : {SRC_DIR / ".env"}')
-    print(f'Сайт            : http://127.0.0.1:{port}/')
-    print(f'Админ-панель    : http://127.0.0.1:{port}/admin/')
-    print('\nРучной запуск:')
-    print(f'  {activate}')
-    print('  cd src')
-    print(f'  python manage.py runserver 127.0.0.1:{port}')
-    print('=' * 64)
+    UI.section('Проект успешно создан')
+    if elapsed is not None:
+        UI.kv('Время', f'{elapsed:.1f} с')
+    UI.kv('Каталог проекта', str(SRC_DIR))
+    UI.kv('Пакет настроек', project_name)
+    UI.kv('Django', django_version)
+    UI.kv('Python', sys.version.split()[0])
+    UI.kv('Окружение', str(ENV_DIR))
+    UI.kv('Суперпользователь', email)
+    UI.kv('.env', str(SRC_DIR / '.env'))
+    UI.kv('Сайт', f'http://127.0.0.1:{port}/')
+    UI.kv('Админ-панель', f'http://127.0.0.1:{port}/admin/')
+    print()
+    UI.bold('Ручной запуск:')
+    UI.shell(activate)
+    UI.shell('cd src')
+    UI.shell(f'python manage.py runserver 127.0.0.1:{port}')
+    UI.rule()
 
 
 def wait_for_server(process, host, port, timeout=15.0):
@@ -927,9 +1269,9 @@ def launch_dev_server(python_exe, port, open_browser=True):
         f'127.0.0.1:{port}',
     ]
 
-    print('\nЗапускаю сервер разработки...')
-    print(f'  {url}')
-    print('  Остановить: Ctrl+C', flush=True)
+    UI.section('Запуск сервера разработки')
+    UI.kv('URL', url)
+    UI.hint('Остановить: Ctrl+C')
 
     try:
         process = subprocess.Popen(
@@ -938,33 +1280,41 @@ def launch_dev_server(python_exe, port, open_browser=True):
             env=venv_environment(),
         )
     except OSError as exc:
-        print(f'Не удалось запустить runserver: {exc}', file=sys.stderr)
+        UI.error(f'Не удалось запустить runserver: {exc}')
         return
 
     try:
         ready = wait_for_server(process, '127.0.0.1', port)
         if ready and process.poll() is None:
+            UI.ok('Сервер запущен.')
             if open_browser:
                 try:
                     opened = webbrowser.open(url)
                 except Exception:
                     opened = False
                 if opened:
-                    print(f'Браузер открыт: {url}')
+                    UI.info(f'Браузер открыт: {url}')
                 else:
-                    print(f'Не удалось открыть браузер. Откройте вручную: {url}')
+                    UI.warn(
+                        'Не удалось открыть браузер автоматически. '
+                        f'Откройте вручную: {url}'
+                    )
             else:
-                print(f'Откройте в браузере: {url}')
+                UI.info(f'Откройте в браузере: {url}')
         elif process.poll() is not None:
-            print('Сервер завершился до открытия браузера. Смотрите сообщение выше.')
+            UI.warn('Сервер завершился до открытия браузера. Смотрите вывод выше.')
         else:
-            print(f'Сервер не ответил за 15 секунд. Откройте вручную: {url}')
+            UI.warn(
+                'Сервер не ответил за 15 секунд. '
+                f'Откройте вручную: {url}'
+            )
 
         process.wait()
     except KeyboardInterrupt:
-        print('\nОстанавливаю сервер...')
+        print()
+        UI.warn('Останавливаю сервер...')
         terminate_process(process)
-        print('Сервер остановлен.')
+        UI.ok('Сервер остановлен.')
     finally:
         if process.poll() is None:
             terminate_process(process)
@@ -973,6 +1323,8 @@ def launch_dev_server(python_exe, port, open_browser=True):
 def main():
     configure_stdio()
     args = parse_args()
+    UI.configure(plain=args.plain, verbose=args.verbose)
+    started = time.monotonic()
     check_python()
     prepare_resources()
 
@@ -991,35 +1343,71 @@ def main():
     email = ask_email()
     password = ask_password()
 
-    print('\nПараметры генерации:')
-    print(f'  Имя проекта : {project_name}')
-    print(f'  Django      : {django_choice["version"]}')
-    print(f'  Python      : {sys.version.split()[0]}')
-    print(f'  E-mail SU   : {email}')
+    UI.section('Параметры генерации')
+    UI.kv('Имя проекта', project_name)
+    UI.kv('Django', django_choice['version'])
+    UI.kv('Python', sys.version.split()[0])
+    UI.kv('E-mail SU', email)
+    UI.kv('Целевой каталог', str(BASE_DIR))
+    UI.kv('Порт', str(args.port))
+    UI.kv('Пароль', 'скрыт')
 
     if not ask_yes_no('Создать проект?', default=True):
-        print('Генерация отменена.')
+        UI.warn('Генерация отменена.')
         return
 
+    steps = Steps(9)
+
+    steps.next('Виртуальное окружение')
     python_exe = prepare_venv()
+    UI.ok('Виртуальное окружение готово')
+
+    steps.next('Зависимости')
     requirements_path = write_requirements(django_choice['version'])
     install_requirements(python_exe, requirements_path)
+    UI.ok('Зависимости установлены')
 
+    steps.next('Django-проект')
     create_startproject(project_name, python_exe)
+    UI.ok(f'Пакет {project_name} создан')
+
+    steps.next('Файлы заготовки')
     copy_scaffold(project_name)
     site_name = replace_placeholders(project_name)
-    write_env(site_name)
+    UI.ok('Файлы scaffold скопированы')
 
+    steps.next('Настройки и .env')
+    write_env(site_name)
+    UI.ok('Настройки и .env готовы')
+
+    steps.next('Проверка пароля')
     password = ensure_valid_password(python_exe, password)
+    UI.ok('Пароль прошёл валидацию Django')
+
+    steps.next('Миграции')
     makemigrations(python_exe)
+    UI.ok('Миграции применены')
+
+    steps.next('Суперпользователь')
     create_superuser(python_exe, email, password)
+    UI.ok(f'Суперпользователь {email} создан')
+
+    steps.next('Проверка проекта')
     run_checks(python_exe)
+    UI.ok('manage.py check пройден')
 
     cleanup_scaffold()
-    print_summary(project_name, django_choice['version'], email, args.port)
+    elapsed = time.monotonic() - started
+    print_summary(
+        project_name,
+        django_choice['version'],
+        email,
+        args.port,
+        elapsed=elapsed,
+    )
 
     if args.no_runserver:
-        print('\nСервер разработки не запущен (--no-runserver).')
+        UI.info('Сервер разработки не запущен (--no-runserver).')
         return
 
     launch_dev_server(
@@ -1033,14 +1421,13 @@ if __name__ == '__main__':
     try:
         main()
     except KeyboardInterrupt:
-        print('\nГенерация прервана пользователем.', file=sys.stderr)
+        print()
+        UI.error('Генерация прервана пользователем.')
         raise SystemExit(130)
     except EOFError:
-        print('\nГенерация прервана: ввод недоступен.', file=sys.stderr)
+        print()
+        UI.error('Генерация прервана: ввод недоступен.')
         raise SystemExit(130)
     except subprocess.CalledProcessError as exc:
-        print(
-            f'\nОШИБКА: команда завершилась с кодом {exc.returncode}.',
-            file=sys.stderr,
-        )
+        UI.error(f'Команда завершилась с кодом {exc.returncode}.')
         raise SystemExit(exc.returncode or 1)

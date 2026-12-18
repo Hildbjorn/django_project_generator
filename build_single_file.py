@@ -75,7 +75,7 @@ def main():
     check_sources()
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix='create_django_project_build_') as tmp:
+    with tempfile.TemporaryDirectory(prefix='django_project_generator_build_') as tmp:
         staging_dir = Path(tmp) / 'app'
         staging_dir.mkdir()
         prepare_staging(staging_dir)
