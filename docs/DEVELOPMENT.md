@@ -1,0 +1,123 @@
+# Разработка
+
+## Состав репозитория
+
+```text
+django_project_generator/
+├── create_project.py      # интерактивный генератор (исходный режим)
+├── build_single_file.py   # сборка единого .pyz
+├── create-env.sh          # ручной запуск virtualenv.pyz (Linux/macOS)
+├── virtualenv.pyz         # резервное создание env (zipapp virtualenv)
+├── cdp_logo.png           # исходник логотипа
+├── scaffold/
+│   ├── .gitignore         # копируется в корень нового проекта
+│   ├── requirements.txt   # зависимости генерируемого проекта
+│   └── src/               # файлы, накладываемые на startproject
+│       ├── .env.example
+│       ├── project_package/
+│       ├── common/
+│       ├── users/
+│       ├── home/
+│       ├── templates/
+│       ├── static/
+│       ├── locale/
+│       └── media/
+├── dist/
+│   ├── cdp.pyz            # создаётся build_single_file.py
+│   ├── README.txt         # краткая памятка для поставки
+│   ├── start.bat          # запуск в один клик (Windows)
+│   └── start.sh           # запуск в один клик (Linux/macOS)
+├── docs/
+│   ├── USAGE.md
+│   ├── TROUBLESHOOTING.md
+│   └── DEVELOPMENT.md
+└── README.md
+```
+
+`build_single_file.py` создаёт только `dist/cdp.pyz`. Файлы
+`dist/README.txt`, `dist/start.bat` и `dist/start.sh` поддерживаются
+вручную и не пересобираются.
+
+## Устройство `.pyz`
+
+- `build_single_file.py` копирует `create_project.py` как `__main__.py`,
+  добавляет `scaffold/`, `virtualenv.pyz` и `README.md`.
+- При запуске `scaffold` распаковывается во временный каталог, после чего
+  работает обычная логика генерации.
+- `virtualenv.pyz` запускается только если `python -m venv` не сработал.
+- Временный каталог удаляется автоматически при выходе.
+- Сборка и запуск используют только стандартную библиотеку Python и
+  одинаково работают на Linux, macOS и Windows.
+- Для Windows запускайте `py cdp.pyz`; shebang используется только
+  на Unix-системах.
+
+## Сборка
+
+```bash
+python3 build_single_file.py
+```
+
+Результат: `dist/cdp.pyz` (~6.9 МиБ). Внутри уже есть `scaffold`,
+`virtualenv.pyz` и `README.md`; рядом ничего не нужно.
+
+Сборщик в конце сам запускает `--self-test`. Проверить файл вручную:
+
+```bash
+python3 dist/cdp.pyz --self-test
+python3 dist/cdp.pyz --help
+python3 dist/cdp.pyz --version
+```
+
+`--self-test` проверяет целостность встроенных ресурсов и ничего не
+создаёт в целевом каталоге.
+
+## Проверка
+
+Полный цикл генерации проверен на:
+
+- Python 3.11.2;
+- Django 5.2.20 LTS;
+- SQLite;
+- `manage.py check`;
+- миграции;
+- создание суперпользователя;
+- главная страница, вход, регистрация, сброс пароля, профиль, список
+  пользователей;
+- статические файлы;
+- резервное создание `env/` через `virtualenv.pyz`, когда `python -m venv`
+  падает из-за отсутствия `ensurepip`;
+- сборка единого `.pyz` (~6.9 МиБ), его `--self-test`, `--help`,
+  `--version` и запуск через shebang;
+- полный цикл через единый `.pyz`: создание `env/` резервным способом,
+  установка зависимостей, `startproject`, миграции, суперпользователь,
+  `manage.py check`;
+- ответы главной страницы, входа, регистрации, админ-входа и редиректа
+  профиля через Django test client;
+- автозапуск `runserver` после генерации и ответ `200` на
+  `http://127.0.0.1:8000/` (браузер в тесте отключался через
+  `--no-browser`, остановка — `Ctrl+C`);
+- главная страница проверена в headless Chromium на 1024×768,
+  1280×720, 1366×768, 1440×900 и 1920×1080 — без вертикальной прокрутки.
+
+`.pyz` собран и проверен на Linux. Код запуска использует только
+переносимые API Python (`pathlib`, `zipfile`, `subprocess`, `tempfile`,
+`zipapp`), поэтому рассчитан также на Windows и macOS; отдельные
+физические прогоны на этих ОС не выполнялись.
+
+Django 6.1.4 и 6.0.11 LTS требуют Python 3.12+, поэтому на машине с
+Python 3.11 они не запускались. По метаданным пакетов:
+`django-bootstrap5`, `django-htmx` и `django-widget-tweaks` официально
+поддерживают Django 6.1; `django-simple-captcha` требует Django >= 5.2
+без верхней границы.
+
+## Обновление генератора
+
+1. Измените версии в `scaffold/requirements.txt`.
+2. При необходимости обновите `DJANGO_CHOICES` в `create_project.py`.
+3. Проверьте совместимость пакетов с Django.
+4. При изменении SCSS перекомпилируйте `main.css` и `admin.css`.
+5. Прогоните генерацию на чистом каталоге и выполните:
+   `manage.py check`, `migrate`, `createsuperuser`.
+6. Пересоберите единый файл: `python3 build_single_file.py`.
+7. Проверьте его: `python3 dist/cdp.pyz --self-test`.
+8. При необходимости обновите `dist/README.txt` и `docs/`.
