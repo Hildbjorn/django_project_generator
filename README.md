@@ -135,6 +135,10 @@ Bootstrap/HTMX/шрифты, SCSS и лендинг на главной.
 В обоих режимах набор URL одинаковый (`/account/login/`, `/account/signup/`,
 `/account/profile/`, сброс пароля), поэтому шаблоны общие.
 
+Режим выбирается до ввода данных суперпользователя, поэтому мастер
+спрашивает именно тот логин, которым потом можно войти: в `custom` — e-mail,
+в `standard` — `username` (по умолчанию `admin`) и e-mail для писем.
+
 ```bash
 py cdp.pyz --preset full
 py cdp.pyz --preset minimal --api --tests

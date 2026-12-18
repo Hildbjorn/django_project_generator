@@ -168,6 +168,14 @@ Python 3.11 они не запускались. По метаданным пак
 - `resolve_features(preset, overrides, auth)` добавляет auth-фичу последней.
 - `--auth` задаёт режим из CLI; без флага мастер спрашивает его после
   выбора пресета.
+- Порядок в `main()` важен: сначала `choose_features(...)` (пресет и
+  `--auth`), затем данные суперпользователя. Иначе можно ввести e-mail,
+  а получить проект с входом по `username` — и не войти.
+- В `custom` логин — это e-mail, в `standard` — `username`, который
+  спрашивает `ask_username()` и передаётся в `createsuperuser` через
+  `DJANGO_SUPERUSER_USERNAME`. E-mail в `standard` нужен только для писем.
+- Итоговый отчёт и `--self-test` (через `inspect.getsource`) проверяют,
+  что `choose_features` вызывается раньше шага «Суперпользователь».
 - Файлы режимов лежат в `scaffold/features/auth_custom/src/` и
   `scaffold/features/auth_standard/src/`.
 - Правки в общих файлах (`settings.py`, `urls.py`, шапка, подвал, лендинг,

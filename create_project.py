@@ -15,6 +15,7 @@
 import argparse
 import atexit
 import getpass
+import inspect
 import keyword
 import os
 import re
@@ -745,6 +746,31 @@ def run_self_test():
         BASE_DIR, SRC_DIR = old_base, old_src
     UI.ok('Пресеты: ок')
 
+    # Порядок вопросов: режим авторизации и состав должны определиться
+    # раньше, чем спрашиваются данные суперпользователя.
+    try:
+        main_source = inspect.getsource(main)
+    except (OSError, TypeError):
+        main_source = ''
+    if not main_source:
+        fail('Самопроверка: не удалось прочитать исходник main().')
+    choose_at = main_source.find('features = choose_features(')
+    superuser_at = main_source.find("UI.section('Суперпользователь')")
+    email_at = main_source.find('ask_email()', max(superuser_at, 0))
+    if superuser_at == -1:
+        fail('Самопроверка: в main() нет шага «Суперпользователь».')
+    if email_at == -1:
+        fail('Самопроверка: шаг «Суперпользователь» не спрашивает e-mail.')
+    if choose_at == -1 or choose_at > superuser_at:
+        fail(
+            'Самопроверка: состав и режим авторизации должны выбираться '
+            'до данных суперпользователя.'
+        )
+    if 'ask_username()' not in main_source:
+        fail('Самопроверка: нет вопроса о логине для режима standard.')
+    if "DJANGO_SUPERUSER_USERNAME" not in inspect.getsource(create_superuser):
+        fail('Самопроверка: username не передаётся в createsuperuser.')
+
     if VIRTUALENV_PYZ.is_file():
         if not zipfile.is_zipfile(VIRTUALENV_PYZ):
             fail('virtualenv.pyz повреждён: это не zip-архив.')
@@ -875,6 +901,24 @@ def ask_email():
         if re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
             return email
         UI.error('Некорректный e-mail. Попробуйте ещё раз.')
+
+
+def ask_username(default='admin'):
+    """Логин суперпользователя для стандартной модели User."""
+    UI.hint(
+        'По этому логину вы войдёте на сайт и в админ-панель. '
+        'Латиница, цифры и @ . + - _'
+    )
+    while True:
+        username = UI.ask('Логин суперпользователя', default=default)
+        username = (username or default).strip()
+        if len(username) > 150:
+            UI.error('Логин не должен быть длиннее 150 символов.')
+            continue
+        if not re.fullmatch(r'[\w.@+-]+', username):
+            UI.error('Недопустимые символы в логине. Попробуйте ещё раз.')
+            continue
+        return username
 
 
 def ask_password():
@@ -1657,13 +1701,13 @@ def makemigrations(python_exe, auth=DEFAULT_AUTH):
     )
 
 
-def create_superuser(python_exe, email, password, auth=DEFAULT_AUTH):
+def create_superuser(python_exe, email, password, auth=DEFAULT_AUTH, username=None):
     env = {
         'DJANGO_SUPERUSER_EMAIL': email,
         'DJANGO_SUPERUSER_PASSWORD': password,
     }
     if auth == 'standard':
-        env['DJANGO_SUPERUSER_USERNAME'] = 'admin'
+        env['DJANGO_SUPERUSER_USERNAME'] = username or 'admin'
     manage_command(
         python_exe,
         'createsuperuser',
@@ -1700,7 +1744,7 @@ def cleanup_scaffold():
         UI.info('Папка scaffold оставлена.')
 
 
-def print_summary(project_name, django_version, email, port, elapsed=None):
+def print_summary(project_name, django_version, login, port, elapsed=None):
     activate = (
         r'env\Scripts\activate'
         if os.name == 'nt'
@@ -1714,7 +1758,7 @@ def print_summary(project_name, django_version, email, port, elapsed=None):
     UI.kv('Django', django_version)
     UI.kv('Python', sys.version.split()[0])
     UI.kv('Окружение', str(ENV_DIR))
-    UI.kv('Суперпользователь', email)
+    UI.kv('Суперпользователь', login)
     UI.kv('.env', str(SRC_DIR / '.env'))
     UI.kv('Сайт', f'http://127.0.0.1:{port}/')
     UI.kv('Админ-панель', f'http://127.0.0.1:{port}/admin/')
@@ -1836,8 +1880,6 @@ def main():
 
     project_name = ask_project_name()
     django_choice = choose_django_version()
-    email = ask_email()
-    password = ask_password()
     features = choose_features(
         args.preset,
         collect_feature_overrides(args),
@@ -1849,12 +1891,32 @@ def main():
             auth_mode = mode
             break
 
+    UI.section('Суперпользователь')
+    if auth_mode == 'standard':
+        UI.info(
+            'Режим «Стандартный Django»: вход по логину (username), '
+            'e-mail используется только для писем.'
+        )
+        username = ask_username()
+        email = ask_email()
+        login = f'{username} / {email}'
+    else:
+        UI.info(
+            'Режим «Кастомный users»: вход по e-mail.'
+        )
+        username = None
+        email = ask_email()
+        login = email
+    password = ask_password()
+
     UI.section('Параметры генерации')
     UI.kv('Имя проекта', project_name)
     UI.kv('Django', django_choice['version'])
     UI.kv('Python', sys.version.split()[0])
     UI.kv('Состав', describe_features(features))
     UI.kv('Авторизация', AUTH_MODES[auth_mode]['label'])
+    if username:
+        UI.kv('Логин SU', username)
     UI.kv('E-mail SU', email)
     UI.kv('Целевой каталог', str(BASE_DIR))
     UI.kv('Порт', str(args.port))
@@ -1901,8 +1963,8 @@ def main():
     UI.ok('Миграции применены')
 
     steps.next('Суперпользователь')
-    create_superuser(python_exe, email, password, auth_mode)
-    UI.ok(f'Суперпользователь {email} создан')
+    create_superuser(python_exe, email, password, auth_mode, username)
+    UI.ok(f'Суперпользователь {login} создан')
 
     steps.next('Проверка проекта')
     run_checks(python_exe)
@@ -1913,7 +1975,7 @@ def main():
     print_summary(
         project_name,
         django_choice['version'],
-        email,
+        login,
         args.port,
         elapsed=elapsed,
     )
