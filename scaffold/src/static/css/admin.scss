@@ -382,6 +382,7 @@ input[type="button"],
 .button,
 a.button,
 button.button {
+    box-sizing: border-box;
     padding: 8px 16px;
     background: $primary;
     border: 0;
@@ -466,9 +467,37 @@ input[type="submit"].default,
     letter-spacing: 0.4px;
 }
 
+// Ссылка удаления — красная, но только когда она текстом (например,
+// в инлайн-формах). В .submit-row Django рисует из неё кнопку с красным
+// фоном, и там текст обязан остаться белым: у обоих правил одинаковая
+// специфичность, а admin.css подключается после forms.css.
 a.deletelink:link,
 a.deletelink:visited {
     color: $danger;
+}
+
+.submit-row a.deletelink,
+.submit-row a.deletelink:link,
+.submit-row a.deletelink:visited {
+    display: inline-flex;
+    align-items: center;
+    height: 2.1875rem;
+    padding: 0 16px;
+    box-sizing: border-box;
+    border-radius: $radius;
+    background: $danger;
+    color: #ffffff;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1;
+}
+
+.submit-row a.deletelink:focus,
+.submit-row a.deletelink:hover,
+.submit-row a.deletelink:active {
+    background: darken($danger, 8%);
+    color: #ffffff;
+    text-decoration: none;
 }
 
 // ----------------------------------------------------------------------

@@ -273,6 +273,7 @@ input[type="button"],
 .button,
 a.button,
 button.button {
+  box-sizing: border-box;
   padding: 8px 16px;
   background: #2C3E50;
   border: 0;
@@ -356,6 +357,28 @@ input[type="submit"].default,
 a.deletelink:link,
 a.deletelink:visited {
   color: #E74C3C; }
+
+.submit-row a.deletelink,
+.submit-row a.deletelink:link,
+.submit-row a.deletelink:visited {
+  display: inline-flex;
+  align-items: center;
+  height: 2.1875rem;
+  padding: 0 16px;
+  box-sizing: border-box;
+  border-radius: 0.5rem;
+  background: #E74C3C;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1; }
+
+.submit-row a.deletelink:focus,
+.submit-row a.deletelink:hover,
+.submit-row a.deletelink:active {
+  background: #df2e1b;
+  color: #ffffff;
+  text-decoration: none; }
 
 input:not([type]),
 input[type="text"],
