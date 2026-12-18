@@ -20,6 +20,9 @@ Windows (PowerShell или cmd):
   python cdp.pyz
   python cdp.pyz --target C:\projects\mysite
 
+  | или запустить:
+  | start.bat
+
 Linux / macOS:
   python3 cdp.pyz
 
@@ -27,6 +30,9 @@ Linux / macOS:
   chmod +x cdp.pyz
   ./cdp.pyz
   ./cdp.pyz --target ~/projects/mysite
+
+  | или запустить:
+  | start.sh
 
 
 Параметры:
