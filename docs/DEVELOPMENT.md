@@ -13,14 +13,18 @@ django_project_generator/
 │   ├── .gitignore         # копируется в корень нового проекта
 │   ├── requirements.txt   # зависимости генерируемого проекта
 │   ├── features/          # файлы опциональных компонентов
-│   │   ├── api/src/api/   # приложение DRF
-│   │   ├── tests/src/     # тесты home и users
-│   │   └── ruff/ruff.toml # конфиг линтера
+│   │   ├── auth_custom/src/    # приложение users
+│   │   ├── auth_custom/tests/  # тесты users
+│   │   ├── auth_standard/src/  # приложение accounts
+│   │   ├── auth_standard/tests/# тесты accounts
+│   │   ├── api/src/api/        # приложение DRF
+│   │   ├── api/tests/          # тесты api
+│   │   ├── tests/src/          # тесты home
+│   │   └── ruff/ruff.toml      # конфиг линтера
 │   └── src/               # файлы, накладываемые на startproject
 │       ├── .env.example
 │       ├── project_package/
 │       ├── common/
-│       ├── users/
 │       ├── home/
 │       ├── templates/
 │       ├── static/
@@ -153,3 +157,26 @@ Python 3.11 они не запускались. По метаданным пак
 5. Добавьте фичу в проверки `--self-test` (наличие и отсутствие файлов
    для включённого и минимального набора).
 6. Обновите `docs/USAGE.md` и `dist/README.txt` со списком флагов.
+
+## Режимы авторизации
+
+Авторизация вынесена в отдельную ось и не входит в пресеты: в
+`create_project.py` есть `AUTH_MODES` (`custom` → фича `auth_custom`,
+`standard` → фича `auth_standard`), `AUTH_ORDER`, `DEFAULT_AUTH = 'custom'`
+и `AUTH_MODE_BY_FEATURE`.
+
+- `resolve_features(preset, overrides, auth)` добавляет auth-фичу последней.
+- `--auth` задаёт режим из CLI; без флага мастер спрашивает его после
+  выбора пресета.
+- Файлы режимов лежат в `scaffold/features/auth_custom/src/` и
+  `scaffold/features/auth_standard/src/`.
+- Правки в общих файлах (`settings.py`, `urls.py`, шапка, подвал, лендинг,
+  `README.md`, `api/serializers.py`) обёрнуты маркерами `feature:auth_custom`
+  и `feature:auth_standard`.
+- В обоих режимах совпадают имена URL (`profile_login`, `profile_signup`,
+  `profile`, `*_modal`, `password_reset*`), поэтому шаблоны не дублируются.
+- Тесты режимов лежат в `features/<name>/tests/src/` и копируются только
+  при включённой фиче `tests`.
+
+При добавлении нового режима достаточно завести фичу, добавить её в
+`AUTH_MODES`/`AUTH_ORDER`, расставить маркеры и расширить `--self-test`.

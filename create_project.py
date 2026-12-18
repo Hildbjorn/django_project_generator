@@ -30,7 +30,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-__version__ = '1.1.0'
+__version__ = '1.2.0'
 
 MIN_PYTHON = (3, 11)
 PROJECT_NAME_PLACEHOLDER = '__PROJECT_NAME__'
@@ -111,7 +111,7 @@ FEATURES = {
     },
     'tests': {
         'label': 'Тесты',
-        'description': 'smoke-тесты home, users и API',
+        'description': 'smoke-тесты главной и аккаунтов',
         'requires': (),
         'requirements': (),
     },
@@ -125,10 +125,35 @@ FEATURES = {
 
 FEATURE_ORDER = ('api', 'tests', 'ruff')
 
+AUTH_MODES = {
+    'custom': {
+        'label': 'Кастомный users',
+        'description': (
+            'вход по e-mail, профиль с аватаром, подтверждение почты, '
+            'список пользователей'
+        ),
+        'feature': 'auth_custom',
+    },
+    'standard': {
+        'label': 'Стандартный Django',
+        'description': (
+            'django.contrib.auth.User с username, простая регистрация '
+            'и страница профиля'
+        ),
+        'feature': 'auth_standard',
+    },
+}
+
+AUTH_ORDER = ('custom', 'standard')
+DEFAULT_AUTH = 'custom'
+AUTH_MODE_BY_FEATURE = {
+    data['feature']: mode for mode, data in AUTH_MODES.items()
+}
+
 PRESETS = {
     'minimal': {
         'label': 'Минимальный',
-        'description': 'только база: Django, users, лендинг, Bootstrap',
+        'description': 'только база: Django, users, лендинг, Bootstrap, HTMX',
         'features': (),
     },
     'standard': {
@@ -493,6 +518,15 @@ def parse_args():
             'без флага мастер спросит вариант'
         ),
     )
+    parser.add_argument(
+        '--auth',
+        choices=tuple(AUTH_MODES),
+        default=None,
+        help=(
+            'авторизация: custom (кастомный users, по умолчанию) '
+            'или standard (django.contrib.auth.User)'
+        ),
+    )
     for name, data in FEATURES.items():
         parser.add_argument(
             f'--{name}',
@@ -585,7 +619,6 @@ def run_self_test():
 
     required = (
         'src/project_package/settings.py',
-        'src/users/models.py',
         'src/home/views.py',
         'src/templates/layout/base.html',
         'src/static/css/main.css',
@@ -593,6 +626,11 @@ def run_self_test():
         'src/static/img/favicon.ico',
         'src/static/img/apple-touch-icon.png',
         'src/.env.example',
+        'features/auth_custom/src/users/models.py',
+        'features/auth_custom/src/common/admin_utils.py',
+        'features/auth_custom/src/static/img/no_photo.svg',
+        'features/auth_standard/src/accounts/views.py',
+        'features/api/src/api/urls.py',
     )
     for relative in required:
         if not (SCAFFOLD_DIR / relative).is_file():
@@ -613,22 +651,37 @@ def run_self_test():
             copy_scaffold(
                 'self_test',
                 quiet=True,
-                features=('api', 'tests', 'ruff'),
+                features=(
+                    'api',
+                    'tests',
+                    'ruff',
+                    AUTH_MODES['custom']['feature'],
+                ),
             )
-            replace_placeholders('self_test', ('api', 'tests', 'ruff'))
+            replace_placeholders(
+                'self_test',
+                ('api', 'tests', 'ruff', AUTH_MODES['custom']['feature']),
+            )
             copied = (
                 SRC_DIR / 'self_test' / 'settings.py',
                 SRC_DIR / 'users' / 'models.py',
+                SRC_DIR / 'common' / 'admin_utils.py',
+                SRC_DIR / 'static' / 'img' / 'no_photo.svg',
                 SRC_DIR / 'templates' / 'layout' / 'base.html',
                 SRC_DIR / 'static' / 'css' / 'main.css',
                 SRC_DIR / 'api' / 'urls.py',
                 SRC_DIR / 'api' / 'tests.py',
                 SRC_DIR / 'home' / 'tests.py',
+                SRC_DIR / 'users' / 'tests.py',
                 BASE_DIR / '.gitignore',
             )
             for path in copied:
                 if not path.exists():
                     fail(f'Самопроверка: не найден {path}')
+            if (SRC_DIR / 'accounts').exists():
+                fail('Самопроверка: в режиме custom появился accounts.')
+            if (SRC_DIR / 'static' / 'js' / 'jquery-3.7.1.min.js').exists():
+                fail('Самопроверка: в scaffold остался jQuery.')
 
             settings = SRC_DIR / 'self_test' / 'settings.py'
             text = settings.read_text(encoding='utf-8')
@@ -636,6 +689,8 @@ def run_self_test():
                 fail('Самопроверка: в settings.py остались маркеры фич.')
             if 'rest_framework' not in text:
                 fail('Самопроверка: в settings.py нет настроек DRF.')
+            if "AUTH_USER_MODEL = 'users.Profile'" not in text:
+                fail('Самопроверка: в settings.py нет AUTH_USER_MODEL.')
             readme = (BASE_DIR / 'README.md').read_text(encoding='utf-8')
             for token in ('/api/', 'manage.py test', 'ruff'):
                 if token not in readme:
@@ -653,15 +708,30 @@ def run_self_test():
             BASE_DIR = Path(tmp)
             SRC_DIR = BASE_DIR / 'src'
             SRC_DIR.mkdir()
-            copy_scaffold('minimal_test', quiet=True, features=())
-            replace_placeholders('minimal_test', ())
+            standard = AUTH_MODES['standard']['feature']
+            copy_scaffold('minimal_test', quiet=True, features=(standard,))
+            replace_placeholders('minimal_test', (standard,))
             if (SRC_DIR / 'api').exists():
                 fail('Самопроверка: пресет minimal скопировал приложение api.')
+            if (SRC_DIR / 'users').exists():
+                fail('Самопроверка: режим standard оставил приложение users.')
+            for relative in (
+                'common/admin_utils.py',
+                'static/img/no_photo.svg',
+            ):
+                if (SRC_DIR / relative).exists():
+                    fail(f'Самопроверка: standard оставил {relative}.')
+            if not (SRC_DIR / 'accounts' / 'urls.py').exists():
+                fail('Самопроверка: режим standard не создал accounts.')
             text = (SRC_DIR / 'minimal_test' / 'settings.py').read_text(
                 encoding='utf-8'
             )
+            if 'feature:' in text:
+                fail('Самопроверка: в settings.py остались маркеры фич.')
             if 'rest_framework' in text:
                 fail('Самопроверка: пресет minimal оставил настройки DRF.')
+            if 'AUTH_USER_MODEL' in text:
+                fail('Самопроверка: режим standard задаёт AUTH_USER_MODEL.')
             if (SRC_DIR / 'home' / 'tests.py').exists():
                 fail('Самопроверка: пресет minimal скопировал тесты.')
             readme = (BASE_DIR / 'README.md').read_text(encoding='utf-8')
@@ -892,8 +962,22 @@ def collect_feature_overrides(args):
     return overrides
 
 
-def resolve_features(preset, overrides):
-    """Собирает набор фич из пресета и явных переключений."""
+def all_feature_names():
+    """Все имена фич, включая взаимоисключающие режимы авторизации."""
+    names = list(FEATURE_ORDER)
+    for data in AUTH_MODES.values():
+        names.append(data['feature'])
+    return tuple(names)
+
+
+def auth_feature(auth):
+    if auth not in AUTH_MODES:
+        fail(f'Неизвестный режим авторизации: {auth}')
+    return AUTH_MODES[auth]['feature']
+
+
+def resolve_features(preset, overrides, auth=DEFAULT_AUTH):
+    """Собирает набор фич из пресета, переключений и режима авторизации."""
     if preset not in PRESETS:
         fail(f'Неизвестный пресет: {preset}')
     features = set(PRESETS[preset]['features'])
@@ -911,13 +995,33 @@ def resolve_features(preset, overrides):
                     f'Опция «{FEATURES[name]["label"]}» требует '
                     f'«{FEATURES[required]["label"]}».'
                 )
-    return tuple(name for name in FEATURE_ORDER if name in features)
+    features.add(auth_feature(auth))
+    order = all_feature_names()
+    return tuple(name for name in order if name in features)
+
+
+def feature_label(name):
+    if name in FEATURES:
+        return FEATURES[name]['label']
+    if name in AUTH_MODE_BY_FEATURE:
+        return AUTH_MODES[AUTH_MODE_BY_FEATURE[name]]['label']
+    return name
 
 
 def describe_features(features):
-    if not features:
-        return 'только база'
-    return ', '.join(FEATURES[name]['label'] for name in features)
+    """Человекочитаемый состав проекта без служебных имён фич."""
+    extras = [name for name in FEATURE_ORDER if name in features]
+    auth = None
+    for mode, data in AUTH_MODES.items():
+        if data['feature'] in features:
+            auth = AUTH_MODES[mode]['label']
+            break
+    parts = []
+    if auth:
+        parts.append(f'авторизация: {auth}')
+    if extras:
+        parts.append(', '.join(FEATURES[name]['label'] for name in extras))
+    return '; '.join(parts) if parts else 'только база'
 
 
 def feature_requirements(features):
@@ -928,13 +1032,44 @@ def feature_requirements(features):
     return lines
 
 
-def choose_features(preset=None, overrides=None):
+def choose_auth_mode():
+    """Спрашивает режим авторизации, если он не задан флагом --auth."""
+    UI.section('Авторизация')
+    keys = list(AUTH_ORDER)
+    default_number = keys.index(DEFAULT_AUTH) + 1
+    for index, key in enumerate(keys, start=1):
+        data = AUTH_MODES[key]
+        mark = ''
+        if key == DEFAULT_AUTH:
+            mark = UI.dim(' (по умолчанию)')
+        print(
+            f'  {UI.color(str(index), "cyan", bold=True)}) '
+            f'{UI.bold(data["label"])}{mark}'
+        )
+        print(f'     {UI.dim(data["description"])}')
+    while True:
+        answer = UI.ask('Вариант', default=str(default_number))
+        if not answer:
+            return DEFAULT_AUTH
+        if answer.isdigit() and 1 <= int(answer) <= len(keys):
+            return keys[int(answer) - 1]
+        UI.error('Введите номер варианта из списка.')
+
+
+def choose_features(preset=None, overrides=None, auth=None):
     """Спрашивает состав проекта, если он не задан флагами."""
     overrides = overrides or {}
-    if preset is not None or overrides:
-        return resolve_features(preset or DEFAULT_PRESET, overrides)
+    if preset is not None or overrides or auth is not None:
+        return resolve_features(
+            preset or DEFAULT_PRESET,
+            overrides,
+            auth or DEFAULT_AUTH,
+        )
 
     UI.section('Состав проекта')
+    UI.hint(
+        'База во всех пресетах: Django, лендинг, Bootstrap, HTMX, SCSS.'
+    )
     for index, (key, data) in enumerate(PRESETS.items(), start=1):
         mark = ''
         if key == DEFAULT_PRESET:
@@ -955,20 +1090,30 @@ def choose_features(preset=None, overrides=None):
     while True:
         answer = UI.ask('Вариант', default=str(default_number))
         if not answer:
-            return resolve_features(DEFAULT_PRESET, {})
+            chosen = DEFAULT_PRESET
+            break
         if answer.isdigit():
             number = int(answer)
             if 1 <= number <= len(preset_keys):
-                return resolve_features(preset_keys[number - 1], {})
+                chosen = preset_keys[number - 1]
+                break
             if number == len(preset_keys) + 1:
-                return ask_features_manually()
+                auth_mode = choose_auth_mode()
+                return ask_features_manually(auth_mode)
         UI.error('Введите номер варианта из списка.')
 
+    auth_mode = choose_auth_mode()
+    return resolve_features(chosen, {}, auth_mode)
 
-def ask_features_manually():
+
+def ask_features_manually(auth=DEFAULT_AUTH):
     """Пошаговый выбор каждой опциональной фичи."""
     selected = set(PRESETS[DEFAULT_PRESET]['features'])
     UI.section('Дополнительные компоненты')
+    UI.hint(
+        'База (Django, лендинг, Bootstrap, HTMX, SCSS) '
+        'входит всегда — ниже только опции.'
+    )
     for name in FEATURE_ORDER:
         data = FEATURES[name]
         default = name in selected
@@ -987,7 +1132,8 @@ def ask_features_manually():
                 )
                 selected.add(required)
 
-    return tuple(name for name in FEATURE_ORDER if name in selected)
+    overrides = {name: name in selected for name in FEATURE_ORDER}
+    return resolve_features(DEFAULT_PRESET, overrides, auth)
 
 
 def write_feature_files(features):
@@ -1300,16 +1446,21 @@ def apply_features(features):
     """Копирует в проект файлы выбранных фич из scaffold/features/."""
     features = set(features)
     features_dir = SCAFFOLD_DIR / 'features'
+    with_tests = 'tests' in features
     for name in features:
-        source = features_dir / name / 'src'
-        if not source.is_dir():
-            continue
-        for item in source.iterdir():
-            target = SRC_DIR / item.name
-            if item.is_dir():
-                shutil.copytree(item, target, dirs_exist_ok=True)
-            else:
-                shutil.copy2(item, target)
+        base = features_dir / name
+        sources = [base / 'src']
+        if with_tests:
+            sources.append(base / 'tests' / 'src')
+        for source in sources:
+            if not source.is_dir():
+                continue
+            for item in source.iterdir():
+                target = SRC_DIR / item.name
+                if item.is_dir():
+                    shutil.copytree(item, target, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(item, target)
 
 
 def render_markers(features):
@@ -1329,8 +1480,27 @@ def render_markers(features):
         except (UnicodeDecodeError, OSError):
             continue
         updated = strip_marker_blocks(content, features)
+        if path.suffix == '.py':
+            updated = normalize_blank_lines(updated)
         if updated != content:
             path.write_text(updated, encoding='utf-8')
+
+
+def normalize_blank_lines(content):
+    """Схлопывает лишние пустые строки, оставшиеся после маркеров."""
+    lines = content.splitlines()
+    result = []
+    blanks = 0
+    for line in lines:
+        if line.strip():
+            blanks = 0
+            result.append(line)
+            continue
+        blanks += 1
+        if blanks <= 2:
+            result.append(line)
+    text = '\n'.join(result).rstrip('\n') + '\n'
+    return text
 
 
 def strip_marker_blocks(content, features):
@@ -1468,11 +1638,12 @@ def ensure_valid_password(python_exe, password):
         password = ask_password()
 
 
-def makemigrations(python_exe):
+def makemigrations(python_exe, auth=DEFAULT_AUTH):
+    app = 'users' if auth == 'custom' else 'accounts'
     manage_command(
         python_exe,
         'makemigrations',
-        'users',
+        app,
         '--noinput',
         capture=not UI.verbose,
         status='Создаю миграции',
@@ -1486,15 +1657,18 @@ def makemigrations(python_exe):
     )
 
 
-def create_superuser(python_exe, email, password):
+def create_superuser(python_exe, email, password, auth=DEFAULT_AUTH):
+    env = {
+        'DJANGO_SUPERUSER_EMAIL': email,
+        'DJANGO_SUPERUSER_PASSWORD': password,
+    }
+    if auth == 'standard':
+        env['DJANGO_SUPERUSER_USERNAME'] = 'admin'
     manage_command(
         python_exe,
         'createsuperuser',
         '--noinput',
-        extra_env={
-            'DJANGO_SUPERUSER_EMAIL': email,
-            'DJANGO_SUPERUSER_PASSWORD': password,
-        },
+        extra_env=env,
         capture=not UI.verbose,
         status='Создаю суперпользователя',
     )
@@ -1664,13 +1838,23 @@ def main():
     django_choice = choose_django_version()
     email = ask_email()
     password = ask_password()
-    features = choose_features(args.preset, collect_feature_overrides(args))
+    features = choose_features(
+        args.preset,
+        collect_feature_overrides(args),
+        args.auth,
+    )
+    auth_mode = DEFAULT_AUTH
+    for mode, data in AUTH_MODES.items():
+        if data['feature'] in features:
+            auth_mode = mode
+            break
 
     UI.section('Параметры генерации')
     UI.kv('Имя проекта', project_name)
     UI.kv('Django', django_choice['version'])
     UI.kv('Python', sys.version.split()[0])
     UI.kv('Состав', describe_features(features))
+    UI.kv('Авторизация', AUTH_MODES[auth_mode]['label'])
     UI.kv('E-mail SU', email)
     UI.kv('Целевой каталог', str(BASE_DIR))
     UI.kv('Порт', str(args.port))
@@ -1713,11 +1897,11 @@ def main():
     UI.ok('Пароль прошёл валидацию Django')
 
     steps.next('Миграции')
-    makemigrations(python_exe)
+    makemigrations(python_exe, auth_mode)
     UI.ok('Миграции применены')
 
     steps.next('Суперпользователь')
-    create_superuser(python_exe, email, password)
+    create_superuser(python_exe, email, password, auth_mode)
     UI.ok(f'Суперпользователь {email} создан')
 
     steps.next('Проверка проекта')

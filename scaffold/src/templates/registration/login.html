@@ -19,7 +19,7 @@
         {% endif %}
 
         <div class="form-floating my-3">
-          {{ form.username|add_class:'form-control floating'|attr:'placeholder:name@example.com' }}
+          {{ form.username|add_class:'form-control floating' }}
           <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
           <div class="form-text text-danger">{{ form.username.errors }}</div>
         </div>

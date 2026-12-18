@@ -1,0 +1,40 @@
+{% load widget_tweaks %}
+
+<div class="modal-header">
+  <h5 class="modal-title">Регистрация</h5>
+  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+</div>
+
+<div class="modal-body">
+  {% if form.non_field_errors %}
+    <div class="alert alert-danger" role="alert">
+      {% for error in form.non_field_errors %}{{ error }}<br />{% endfor %}
+    </div>
+  {% endif %}
+
+  <form
+    hx-post="{% url 'profile_signup_modal' %}"
+    hx-target="#modal-content"
+    hx-swap="innerHTML"
+    class="form"
+  >
+    {% csrf_token %}
+
+    {% for field in form %}
+      {% if field.name == 'captcha' %}
+        <hr />
+        <div class="d-flex flex-row align-items-center my-3">{{ field }}</div>
+      {% else %}
+        <div class="form-floating my-3">
+          {{ field|add_class:'form-control floating' }}
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        </div>
+      {% endif %}
+      <div class="form-text text-danger">{{ field.errors }}</div>
+    {% endfor %}
+
+    <button type="submit" class="btn btn-primary w-100">
+      <i class="bi bi-person-plus pe-2"></i>Зарегистрироваться
+    </button>
+  </form>
+</div>

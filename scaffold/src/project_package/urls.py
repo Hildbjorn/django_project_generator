@@ -12,7 +12,12 @@ from .views import get_messages
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('home.urls')),
+    # feature:auth_custom
     path('account/', include('users.urls')),
+    # /feature:auth_custom
+    # feature:auth_standard
+    path('account/', include('accounts.urls')),
+    # /feature:auth_standard
     # feature:api
     path('api/', include('api.urls')),
     # /feature:api

@@ -20,11 +20,20 @@ class ApiTests(TestCase):
         self.assertIn(response.status_code, (401, 403))
 
     def test_me_returns_current_profile(self):
+        # feature:auth_custom
         user = User.objects.create_user(
             email='api@example.com',
             password='test-pass-12345',
             is_active=True,
         )
+        # /feature:auth_custom
+        # feature:auth_standard
+        user = User.objects.create_user(
+            username='api-user',
+            email='api@example.com',
+            password='test-pass-12345',
+        )
+        # /feature:auth_standard
         self.client.force_login(user)
         response = self.client.get('/api/me/')
         self.assertEqual(response.status_code, 200)

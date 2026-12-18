@@ -72,7 +72,12 @@ THIRD_PARTY_APPS = [
 
 CUSTOM_APPS = [
     'common',
+    # feature:auth_custom
     'users',
+    # /feature:auth_custom
+    # feature:auth_standard
+    'accounts',
+    # /feature:auth_standard
     'home',
     # feature:api
     'api',
@@ -140,7 +145,9 @@ else:
 
 # ============================= АУТЕНТИФИКАЦИЯ ================================
 
+# feature:auth_custom
 AUTH_USER_MODEL = 'users.Profile'
+# /feature:auth_custom
 
 LOGIN_URL = 'profile_login'
 LOGIN_REDIRECT_URL = 'index'

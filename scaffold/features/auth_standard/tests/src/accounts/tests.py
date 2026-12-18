@@ -1,4 +1,4 @@
-"""Тесты приложения users."""
+"""Тесты стандартного приложения аккаунтов."""
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -14,9 +14,9 @@ class AuthenticationTests(TestCase):
     def setUpTestData(cls):
         cls.password = 'test-pass-12345'
         cls.user = User.objects.create_user(
+            username='test-user',
             email='user@example.com',
             password=cls.password,
-            is_active=True,
         )
 
     def test_login_page_renders(self):

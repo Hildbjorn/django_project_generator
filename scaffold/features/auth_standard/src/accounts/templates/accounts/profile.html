@@ -1,0 +1,87 @@
+{% extends 'layout/base.html' %}
+{% load widget_tweaks %}
+
+{% block title %}Профиль{% endblock %}
+
+{% block content %}
+  <section class="container my-5">
+    <div class="row justify-content-center">
+      <div class="col-12 col-lg-8">
+        <div class="bg-body-tertiary rounded shadow-sm p-4">
+          <h1 class="h3 mb-1">Личный кабинет</h1>
+          <p class="text-body-secondary mb-4">
+            Вы вошли как <strong>{{ user.username }}</strong>.
+          </p>
+
+          <form method="post" class="form">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+              <div class="alert alert-danger" role="alert">
+                {% for error in form.non_field_errors %}{{ error }}<br />{% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="row g-3">
+              <div class="col-12 col-md-6">
+                <div class="form-floating">
+                  {{ form.username|add_class:'form-control floating' }}
+                  <label for="{{ form.username.id_for_label }}">
+                    {{ form.username.label }}
+                  </label>
+                </div>
+                <div class="form-text text-danger">{{ form.username.errors }}</div>
+              </div>
+
+              <div class="col-12 col-md-6">
+                <div class="form-floating">
+                  {{ form.email|add_class:'form-control floating' }}
+                  <label for="{{ form.email.id_for_label }}">
+                    {{ form.email.label }}
+                  </label>
+                </div>
+                <div class="form-text text-danger">{{ form.email.errors }}</div>
+              </div>
+
+              <div class="col-12 col-md-6">
+                <div class="form-floating">
+                  {{ form.first_name|add_class:'form-control floating' }}
+                  <label for="{{ form.first_name.id_for_label }}">
+                    {{ form.first_name.label }}
+                  </label>
+                </div>
+                <div class="form-text text-danger">{{ form.first_name.errors }}</div>
+              </div>
+
+              <div class="col-12 col-md-6">
+                <div class="form-floating">
+                  {{ form.last_name|add_class:'form-control floating' }}
+                  <label for="{{ form.last_name.id_for_label }}">
+                    {{ form.last_name.label }}
+                  </label>
+                </div>
+                <div class="form-text text-danger">{{ form.last_name.errors }}</div>
+              </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4">
+              <a href="{% url 'password_reset' %}" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-key pe-2"></i>Сменить пароль
+              </a>
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check2-circle pe-2"></i>Сохранить
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="text-body-secondary small mt-3">
+          Зарегистрирован {{ user.date_joined|date:'d.m.Y' }}.
+          {% if user.is_superuser %}
+            <a href="{% url 'admin:index' %}" target="_blank">Админ-панель</a>.
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+{% endblock %}

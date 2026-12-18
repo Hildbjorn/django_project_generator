@@ -9578,26 +9578,6 @@ header {
   .card .card_icon {
     font-size: 500%; }
 
-.avatar {
-  display: flex;
-  flex-direction: row;
-  justify-content: center; }
-  .avatar img {
-    max-width: 100%;
-    border: 1px solid #f8f9fa;
-    border-radius: 0.5rem;
-    cursor: pointer;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.2s ease, box-shadow 0.2s ease; }
-    .avatar img:hover {
-      transform: translateX(2px) translateY(-2px);
-      box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2); }
-    .avatar img:active {
-      transform: translateX(0px) translateY(0px);
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); }
-  .avatar label {
-    margin: 0; }
-
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth; } }

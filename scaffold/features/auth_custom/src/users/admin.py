@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
@@ -6,10 +5,6 @@ from common.admin_utils import AdminImageMixin
 
 from .forms import ProfileChangeForm, ProfileCreationForm
 from .models import Profile
-
-admin.site.site_header = settings.SITE_NAME
-admin.site.site_title = settings.SITE_NAME
-admin.site.index_title = 'Панель управления'
 
 
 @admin.register(Profile)

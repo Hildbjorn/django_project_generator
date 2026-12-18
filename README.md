@@ -107,28 +107,43 @@ python3 create_project.py --target ~/projects/mysite
 | `--api`, `--no-api` | включить или выключить DRF API |
 | `--tests`, `--no-tests` | включить или выключить smoke-тесты |
 | `--ruff`, `--no-ruff` | включить или выключить конфиг ruff |
+| `--auth MODE` | режим авторизации: `custom` (по умолчанию) или `standard` |
 | `--version` | показать версию |
 | `-h`, `--help` | справка |
 
 ## Состав проекта
 
-База одинакова во всех режимах: Django, кастомный `users` с входом
-по e-mail, подтверждение почты, капча, локальные Bootstrap/HTMX/шрифты
-и лендинг на главной.
+База одинакова во всех режимах и не зависит от пресета: Django, приложение
+пользователей, вход, регистрация, сброс пароля, капча, локальные
+Bootstrap/HTMX/шрифты, SCSS и лендинг на главной.
+
+Пресеты управляют только дополнительными компонентами:
 
 | Пресет | Что добавляется |
 |---|---|
-| `minimal` | только база |
-| `standard` | DRF API: `/api/health/` и `/api/me/` |
+| `minimal` | ничего дополнительно |
+| `standard` (по умолчанию) | DRF API: `/api/health/` и `/api/me/` |
 | `full` | DRF API, smoke-тесты и `ruff.toml` |
+
+Режим авторизации — отдельная, независимая от пресета ось:
+
+| Режим | Что создаётся |
+|---|---|
+| `custom` (по умолчанию) | приложение `users` с моделью `Profile`: вход по e-mail, подтверждение почты, аватар, компания, телефон, список пользователей |
+| `standard` | приложение `accounts` на стандартной модели `django.contrib.auth.User`: вход по `username`, регистрация, капча, профиль (`username`, e-mail, имя, фамилия), сброс пароля |
+
+В обоих режимах набор URL одинаковый (`/account/login/`, `/account/signup/`,
+`/account/profile/`, сброс пароля), поэтому шаблоны общие.
 
 ```bash
 py cdp.pyz --preset full
 py cdp.pyz --preset minimal --api --tests
 py cdp.pyz --no-ruff
+py cdp.pyz --auth standard
+py cdp.pyz --preset minimal --auth standard
 ```
 
-Если указан `--preset` или любой переключатель, вопрос о составе
+Если указан `--preset`, `--auth` или любой переключатель, вопрос о составе
 не задаётся — удобно для скриптов и CI. Лендинг и `README.md`
 в новом проекте показывают только то, что реально включено.
 
@@ -145,7 +160,8 @@ py cdp.pyz --no-ruff
     ├── .env
     ├── <project_name>/   # настройки
     ├── common/
-    ├── users/
+    ├── users/            # режим --auth custom (по умолчанию)
+    ├── accounts/         # режим --auth standard
     ├── home/
     ├── api/              # REST API (пресеты standard и full)
     ├── templates/

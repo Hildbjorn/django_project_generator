@@ -19,9 +19,15 @@ python manage.py runserver
 ## Что внутри
 
 - Django с настройками в `src/__PROJECT_NAME__/settings.py`;
+<!-- # feature:auth_custom -->
 - кастомная модель пользователя `users.Profile` с входом по e-mail;
 - регистрация с подтверждением почты и капчей;
 - профиль, аватар, сброс пароля, список пользователей для суперпользователя;
+<!-- # /feature:auth_custom -->
+<!-- # feature:auth_standard -->
+- стандартная модель `django.contrib.auth.User` с входом по username;
+- регистрация с капчей, страница профиля и сброс пароля;
+<!-- # /feature:auth_standard -->
 - лендинг на главной странице;
 - Bootstrap 5, Bootstrap Icons, HTMX и шрифты лежат локально в `static/`;
 - стили собираются из SCSS в `src/static/css/main.css`.
@@ -79,7 +85,12 @@ src/
 ├── manage.py
 ├── __PROJECT_NAME__/    # настройки и маршруты
 ├── common/              # утилиты
+<!-- # feature:auth_custom -->
 ├── users/               # пользователи и авторизация
+<!-- # /feature:auth_custom -->
+<!-- # feature:auth_standard -->
+├── accounts/            # вход, регистрация и профиль
+<!-- # /feature:auth_standard -->
 ├── home/                # главная страница
 <!-- # feature:api -->
 ├── api/                 # REST API

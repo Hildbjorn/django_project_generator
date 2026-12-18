@@ -3,8 +3,8 @@
 ## Что делает генератор
 
 1. Разбирает флаги `--target`, `--port`, `--self-test`, `--no-runserver`,
-   `--no-browser`, `--plain`, `--verbose`, `--version`, `--preset`
-   и переключатели фич `--api/--no-api`, `--tests/--no-tests`,
+   `--no-browser`, `--plain`, `--verbose`, `--version`, `--preset`,
+   `--auth` и переключатели фич `--api/--no-api`, `--tests/--no-tests`,
    `--ruff/--no-ruff`.
 2. Проверяет версию Python и наличие `scaffold/` (в исходниках или внутри
    `.pyz`).
@@ -24,9 +24,10 @@
 8. Запрашивает e-mail и пароль суперпользователя.
    - Пароль вводится скрыто и повторяется дважды.
    - Минимальная длина — 8 символов.
-9. Запрашивает состав проекта: пресет или ручной выбор компонентов
-   (см. «Состав проекта и пресеты»). Если передан `--preset` или любой
-   переключатель фичи, вопрос не задаётся.
+9. Запрашивает состав проекта и режим авторизации: пресет или ручной
+   выбор компонентов, затем `custom`/`standard`
+   (см. «Состав проекта и пресеты»). Если передан `--preset`, `--auth`
+   или любой переключатель фичи, вопрос не задаётся.
 10. Создаёт виртуальное окружение `env/`.
    - Сначала пробует `python -m venv env`.
    - Если это не удалось (нет `ensurepip`/`python3-venv`) или в созданном
@@ -52,6 +53,8 @@
     - Остальные приложения, шаблоны и статика копируются как есть.
 15. Копирует файлы выбранных фич из `scaffold/features/<name>/src/`.
     - Для `ruff` кладёт `ruff.toml` в корень проекта.
+    - Тесты фич из `scaffold/features/<name>/tests/src/` копируются только
+      при включённой фиче `tests`.
 16. Подставляет `__PROJECT_NAME__` и `__SITE_NAME__` во все текстовые файлы
     и удаляет блоки `# feature:<name>` отключённых фич.
 17. Создаёт `src/.env` на основе `.env.example`.
@@ -59,7 +62,8 @@
     - Подставляет название сайта.
 18. Проверяет пароль валидаторами Django.
 19. Выполняет:
-    - `manage.py makemigrations users --noinput`
+    - `manage.py makemigrations users --noinput` (в режиме `--auth standard` —
+      `makemigrations accounts`);
     - `manage.py migrate --noinput`
     - `manage.py createsuperuser --noinput`
     - `manage.py check`
@@ -76,19 +80,38 @@
 
 ## Состав проекта и пресеты
 
-База одинакова во всех режимах: Django, кастомный `users` с входом
-по e-mail, подтверждение почты, капча, локальные Bootstrap/HTMX/шрифты
-и лендинг на главной. Отличаются только дополнительные компоненты.
+База одинакова во всех режимах и не зависит от пресета: Django, приложение
+пользователей, вход, регистрация, сброс пароля, капча, локальные
+Bootstrap/HTMX/шрифты, SCSS и лендинг на главной.
+
+Пресеты управляют только дополнительными компонентами:
 
 | Пресет | Что добавляется |
 |---|---|
-| `minimal` | ничего, только база |
+| `minimal` | ничего дополнительно |
 | `standard` (по умолчанию) | DRF API: `djangorestframework`, `/api/health/`, `/api/me/` |
 | `full` | DRF API + smoke-тесты + `ruff.toml` |
 
 Интерактивный мастер показывает список пресетов и пункт «Настроить
 вручную», где каждый компонент включается отдельным вопросом
 (`api`, `tests`, `ruff`).
+
+### Режим авторизации
+
+Режим авторизации — независимая от пресета ось, задаётся флагом
+`--auth custom|standard` или отдельным вопросом мастера:
+
+| Режим | Приложение | Модель | Вход |
+|---|---|---|---|
+| `custom` (по умолчанию) | `users` | `users.Profile`, `AUTH_USER_MODEL` | по e-mail |
+| `standard` | `accounts` | `django.contrib.auth.User` | по `username` |
+
+Набор URL в обоих режимах одинаковый — `/account/login/`,
+`/account/signup/`, `/account/profile/`, `/account/logout/` и страницы
+сброса пароля, поэтому общие шаблоны и ссылки в шапке работают без правок.
+В `custom` дополнительно доступны аватар, компания, должность, телефон,
+подтверждение e-mail и список пользователей для суперпользователя;
+в `standard` профиль редактирует `username`, e-mail, имя и фамилию.
 
 Флаги для скриптов и CI:
 
@@ -97,19 +120,23 @@ python cdp.pyz --preset full
 python cdp.pyz --preset minimal --api --tests
 python cdp.pyz --no-ruff
 python cdp.pyz --preset standard --no-api
+python cdp.pyz --auth standard
 ```
 
 - `--preset` задаёт базовый набор, а `--api/--no-api`,
   `--tests/--no-tests`, `--ruff/--no-ruff` переопределяют отдельные пункты.
-- Если задан `--preset` или хотя бы один переключатель, вопрос о составе
-  не задаётся. Этого достаточно для неинтерактивных сценариев, отдельный
-  флаг `--yes` не нужен.
-- Выбранный состав печатается в сводке параметров.
+- `--auth` выбирает режим авторизации и не влияет на пресет.
+- Если задан `--preset`, `--auth` или хотя бы один переключатель, вопрос
+  о составе не задаётся. Этого достаточно для неинтерактивных сценариев,
+  отдельный флаг `--yes` не нужен.
+- Выбранный состав и режим авторизации печатаются в сводке параметров.
 
 Как это устроено в `scaffold`:
 
 - `scaffold/features/<name>/src/` — файлы, которые появляются только
-  с включённой фичей (приложение `api`, тесты);
+  с включённой фичей (приложения `users` и `accounts`, `api`, тесты);
+- `scaffold/features/<name>/tests/src/` — тесты фичи, они копируются
+  только при включённой фиче `tests`;
 - `scaffold/features/ruff/ruff.toml` копируется в корень проекта;
 - в обычных файлах scaffold используются парные маркеры
   `# feature:api` … `# /feature:api` (в шаблонах — внутри комментария
@@ -168,8 +195,10 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
     │   ├── wsgi.py           # создаёт startproject
     │   └── test_settings.py
     ├── common/
-    ├── users/
+    ├── users/                # режим --auth custom (по умолчанию)
+    ├── accounts/             # режим --auth standard
     ├── home/
+    ├── api/                  # пресеты standard и full
     ├── templates/
     ├── static/
     ├── media/
@@ -191,7 +220,8 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
 - `settings.py` — универсальные настройки:
   - загрузка `.env` из `src/.env`;
   - SQLite по умолчанию и возможность переключения на PostgreSQL;
-  - кастомная модель пользователя `users.Profile`;
+  - модель пользователя: `users.Profile` в режиме `custom`
+    (`AUTH_USER_MODEL`), стандартная `auth.User` в режиме `standard`;
   - Bootstrap 5, HTMX, django-widget-tweaks, django-simple-captcha;
   - статика, медиа, локализация;
   - настройки email;
@@ -205,7 +235,6 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
 Только универсальные утилиты:
 
 - `context_processors.py` — `site_name` и `site_description`;
-- `admin_utils.py` — изображения и даты в админ-панели;
 - `templatetags/common_tags.py` — шаблонные фильтры и теги;
 - `utils/dates.py` — работа с датами через `zoneinfo`;
 - `utils/files.py` — пути загрузки и обработка изображений через Pillow;
@@ -215,11 +244,14 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
 Доменные утилиты (`ai_*`, `financial`, `methodology_context`,
 `progress_tags`) не включены.
 
-### users
+`admin_utils.py` (изображения и даты в админ-панели) лежит в фиче
+`auth_custom`: он нужен только `users/admin.py`.
 
-Универсальное приложение пользователей:
+### users (режим `--auth custom`)
 
-- кастомная модель `Profile` с авторизацией по e-mail;
+Приложение пользователей на кастомной модели:
+
+- модель `Profile` с авторизацией по e-mail и `AUTH_USER_MODEL`;
 - поля профиля, аватар, компания, должность, телефон;
 - регистрация с подтверждением e-mail;
 - капча при регистрации;
@@ -229,6 +261,15 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
 - удаление неактивных пользователей;
 - сигнал, удаляющий старый файл аватара при замене (вместо
   `django-cleanup`).
+
+### accounts (режим `--auth standard`)
+
+Приложение аккаунтов на стандартной модели `django.contrib.auth.User`:
+
+- регистрация с капчей;
+- вход по `username`, выход, сброс пароля;
+- страница профиля с редактированием `username`, e-mail, имени и фамилии;
+- те же имена URL, что и в `users`, поэтому шаблоны и ссылки общие.
 
 ### home
 
@@ -272,15 +313,17 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
 - `bootstrap/js/bootstrap.bundle.min.js`;
 - `bootstrap/icons` — Bootstrap Icons (только `woff2`);
 - `htmx/htmx.min.js`;
-- `js/jquery-3.7.1.min.js`;
 - `js/script.js` — прокрутка, мини-меню, сообщения, предпросмотр аватара,
   tooltips;
 - `js/admin.js` — предпросмотр изображений в админке;
 - `fonts/Roboto` — Regular, Medium, Bold, Black;
 - `img/logo.png` — логотип проекта;
 - `img/favicon.ico`, `img/favicon-16x16.png`, `img/favicon-32x32.png`,
-  `img/favicon-64x64.png`, `img/apple-touch-icon.png` — иконки;
-- `img/no_photo.svg` — заглушка аватара.
+  `img/favicon-64x64.png`, `img/apple-touch-icon.png` — иконки.
+
+`img/no_photo.svg` — заглушка аватара — лежит в фиче `auth_custom`
+вместе с `common/admin_utils.py` и появляется только в кастомном режиме
+авторизации.
 
 Стили подключены как готовый CSS:
 
