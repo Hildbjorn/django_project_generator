@@ -51,7 +51,7 @@
    ```
 
 4. Ответьте на вопросы мастера: имя проекта, версия Django, e-mail
-   и пароль суперпользователя.
+   и пароль суперпользователя, состав проекта (пресет или ручной выбор).
 5. После генерации запустится `runserver` и откроется
    `http://127.0.0.1:8000/`. Остановка — `Ctrl+C`.
 
@@ -103,14 +103,41 @@ python3 create_project.py --target ~/projects/mysite
 | `--plain`, `--no-color` | без цветов, рамок и анимации |
 | `-v`, `--verbose` | показывать команды и полный вывод |
 | `--self-test` | проверить встроенные ресурсы и выйти |
+| `--preset NAME` | состав проекта: `minimal`, `standard` (по умолчанию), `full` |
+| `--api`, `--no-api` | включить или выключить DRF API |
+| `--tests`, `--no-tests` | включить или выключить smoke-тесты |
+| `--ruff`, `--no-ruff` | включить или выключить конфиг ruff |
 | `--version` | показать версию |
 | `-h`, `--help` | справка |
+
+## Состав проекта
+
+База одинакова во всех режимах: Django, кастомный `users` с входом
+по e-mail, подтверждение почты, капча, локальные Bootstrap/HTMX/шрифты
+и лендинг на главной.
+
+| Пресет | Что добавляется |
+|---|---|
+| `minimal` | только база |
+| `standard` | DRF API: `/api/health/` и `/api/me/` |
+| `full` | DRF API, smoke-тесты и `ruff.toml` |
+
+```bash
+py cdp.pyz --preset full
+py cdp.pyz --preset minimal --api --tests
+py cdp.pyz --no-ruff
+```
+
+Если указан `--preset` или любой переключатель, вопрос о составе
+не задаётся — удобно для скриптов и CI. Лендинг и `README.md`
+в новом проекте показывают только то, что реально включено.
 
 ## Что создаётся
 
 ```text
 <целевой каталог>/
 ├── requirements.txt
+├── README.md
 ├── .gitignore
 ├── env/                  # виртуальное окружение
 └── src/
@@ -120,6 +147,7 @@ python3 create_project.py --target ~/projects/mysite
     ├── common/
     ├── users/
     ├── home/
+    ├── api/              # REST API (пресеты standard и full)
     ├── templates/
     ├── static/
     ├── media/

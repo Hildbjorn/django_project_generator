@@ -29,6 +29,7 @@ IGNORE = shutil.ignore_patterns(
     '*.pyc',
     '*.pyo',
     '.DS_Store',
+    '.ruff_cache',
 )
 
 

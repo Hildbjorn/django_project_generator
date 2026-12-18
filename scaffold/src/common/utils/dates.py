@@ -3,21 +3,20 @@
 """
 
 from datetime import date, datetime
-from typing import List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 class DateUtils:
     """Класс утилит для обработки дат."""
 
-    YEARS: List[Tuple[int, int]] = [
+    YEARS: list[tuple[int, int]] = [
         (year, year) for year in range(
             datetime.now().year - 100,
             datetime.now().year + 101,
         )
     ]
 
-    PERIOD: List[Tuple[int, int]] = [(i, i) for i in range(1, 21)]
+    PERIOD: list[tuple[int, int]] = [(i, i) for i in range(1, 21)]
 
     @staticmethod
     def get_current_year() -> int:
@@ -32,7 +31,7 @@ class DateUtils:
         return datetime.now().date()
 
     @staticmethod
-    def get_current_datetime(timezone: Optional[str] = None) -> datetime:
+    def get_current_datetime(timezone: str | None = None) -> datetime:
         if timezone:
             try:
                 return datetime.now(ZoneInfo(timezone))
@@ -41,7 +40,7 @@ class DateUtils:
         return datetime.now()
 
     @staticmethod
-    def calculate_period(start_year: int, end_year: Optional[int] = None) -> int:
+    def calculate_period(start_year: int, end_year: int | None = None) -> int:
         if end_year is None:
             end_year = DateUtils.get_current_year()
         if start_year > end_year:

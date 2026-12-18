@@ -3,7 +3,6 @@
 """
 
 import logging
-from typing import List, Optional
 
 from django.apps import apps
 from django.conf import settings
@@ -42,8 +41,8 @@ class Communications:
     def send_email(
         subject: str,
         message: str,
-        recipient_list: List[str],
-        html_message: Optional[str] = None,
+        recipient_list: list[str],
+        html_message: str | None = None,
         fail_silently: bool = False,
     ) -> bool:
         """Отправляет email."""
@@ -95,7 +94,7 @@ class Communications:
         subject: str,
         message: str,
         email: str,
-        html_message: Optional[str] = None,
+        html_message: str | None = None,
     ) -> bool:
         """Отправляет email пользователю."""
         if not email:
@@ -114,7 +113,7 @@ class Communications:
     def send_email_to_team(
         subject: str,
         message: str,
-        html_message: Optional[str] = None,
+        html_message: str | None = None,
         include_superusers: bool = True,
         include_staff: bool = True,
     ) -> bool:

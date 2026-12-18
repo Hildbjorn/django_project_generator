@@ -3,7 +3,7 @@
 """
 
 import re
-from typing import Any, Optional, Tuple
+from typing import Any
 from uuid import uuid4
 
 import pytils
@@ -14,7 +14,7 @@ class TextUtils:
     """Утилиты для обработки строк."""
 
     @staticmethod
-    def replace_newlines(value: Optional[str]) -> str:
+    def replace_newlines(value: str | None) -> str:
         """Заменяет переносы строк на HTML-теги <br>."""
         if value is None:
             return ''
@@ -46,7 +46,7 @@ class TextUtils:
         singular: str,
         dual: str,
         plural: str,
-    ) -> Tuple[int, str]:
+    ) -> tuple[int, str]:
         """Склоняет слово по числительному."""
         if number is None or number < 0:
             raise ValueError('Число должно быть положительным.')

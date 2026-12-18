@@ -4,7 +4,7 @@
 
 import json
 import re
-from typing import Any, Dict, Optional
+from typing import Any
 
 from django import template
 from django.template.loader import get_template
@@ -36,7 +36,7 @@ def verbose_name(instance: Any, field_name: str) -> str:
 
 
 @register.filter(is_safe=True)
-def replace_n(value: Optional[str]) -> str:
+def replace_n(value: str | None) -> str:
     """Заменяет переносы строк на теги <br>."""
     return TextUtils.replace_newlines(value)
 
@@ -72,7 +72,7 @@ def ru_pluralize(value, arg):
 
 
 @register.filter
-def get_item(dictionary: Dict, key: str) -> Any:
+def get_item(dictionary: dict, key: str) -> Any:
     """Возвращает значение из словаря по ключу."""
     return dictionary.get(key) if dictionary else None
 

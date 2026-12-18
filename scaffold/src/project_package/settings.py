@@ -65,12 +65,18 @@ THIRD_PARTY_APPS = [
     'django_htmx',
     'widget_tweaks',
     'captcha',
+    # feature:api
+    'rest_framework',
+    # /feature:api
 ]
 
 CUSTOM_APPS = [
     'common',
     'users',
     'home',
+    # feature:api
+    'api',
+    # /feature:api
 ]
 
 INSTALLED_APPS = STANDART_APPS + THIRD_PARTY_APPS + CUSTOM_APPS
@@ -196,6 +202,24 @@ CAPTCHA_NOISE_FUNCTIONS = (
     'captcha.helpers.noise_arcs',
     'captcha.helpers.noise_dots',
 )
+
+
+# feature:api
+# ================================ REST API ==================================
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework.authentication.SessionAuthentication',
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
+    ),
+    'DEFAULT_RENDERER_CLASSES': (
+        'rest_framework.renderers.JSONRenderer',
+        'rest_framework.renderers.BrowsableAPIRenderer',
+    ),
+}
+# /feature:api
 
 
 # ========================== ЭЛЕКТРОННАЯ ПОЧТА ===============================

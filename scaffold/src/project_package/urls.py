@@ -13,6 +13,9 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('home.urls')),
     path('account/', include('users.urls')),
+    # feature:api
+    path('api/', include('api.urls')),
+    # /feature:api
     path('captcha/', include('captcha.urls')),
     path('get-messages/', get_messages, name='get_messages'),
 ]

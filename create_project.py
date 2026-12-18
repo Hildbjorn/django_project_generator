@@ -30,7 +30,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-__version__ = '1.0.6'
+__version__ = '1.1.0'
 
 MIN_PYTHON = (3, 11)
 PROJECT_NAME_PLACEHOLDER = '__PROJECT_NAME__'
@@ -99,6 +99,57 @@ DJANGO_CHOICES = [
         'max_python': (3, 13),
     },
 ]
+
+FEATURES = {
+    'api': {
+        'label': 'DRF API',
+        'description': 'djangorestframework, /api/health/ и /api/me/',
+        'requires': (),
+        'requirements': (
+            'djangorestframework==3.18.3',
+        ),
+    },
+    'tests': {
+        'label': 'Тесты',
+        'description': 'smoke-тесты home, users и API',
+        'requires': (),
+        'requirements': (),
+    },
+    'ruff': {
+        'label': 'ruff',
+        'description': 'линтер и форматтер с готовым ruff.toml',
+        'requires': (),
+        'requirements': (),
+    },
+}
+
+FEATURE_ORDER = ('api', 'tests', 'ruff')
+
+PRESETS = {
+    'minimal': {
+        'label': 'Минимальный',
+        'description': 'только база: Django, users, лендинг, Bootstrap',
+        'features': (),
+    },
+    'standard': {
+        'label': 'Стандартный',
+        'description': 'база + DRF API',
+        'features': ('api',),
+    },
+    'full': {
+        'label': 'Полный',
+        'description': 'база + DRF API + тесты + ruff',
+        'features': ('api', 'tests', 'ruff'),
+    },
+}
+
+DEFAULT_PRESET = 'standard'
+
+MARKER_SUFFIXES = {'.py', '.html', '.txt', '.toml', '.md', '.example', '.cfg', '.ini'}
+ROOT_TEXT_FILES = {'README.md', 'requirements.txt'}
+FEATURE_MARKER_RE = re.compile(
+    r'^(?:<!--\s*)?#\s*(/?)\s*feature:([a-z_]+)(?:\s*-->)?$'
+)
 
 TRANSLITERATION = {
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
@@ -434,6 +485,29 @@ def parse_args():
         help='без цветов, рамок и анимации (для логов и CI)',
     )
     parser.add_argument(
+        '--preset',
+        choices=tuple(PRESETS),
+        default=None,
+        help=(
+            'состав проекта: minimal, standard (по умолчанию) или full; '
+            'без флага мастер спросит вариант'
+        ),
+    )
+    for name, data in FEATURES.items():
+        parser.add_argument(
+            f'--{name}',
+            dest=f'feature_{name}',
+            action='store_true',
+            default=None,
+            help=f'включить «{data["label"]}»: {data["description"]}',
+        )
+        parser.add_argument(
+            f'--no-{name}',
+            dest=f'feature_{name}',
+            action='store_false',
+            help=f'отключить «{data["label"]}»',
+        )
+    parser.add_argument(
         '-v',
         '--verbose',
         action='store_true',
@@ -536,20 +610,70 @@ def run_self_test():
             BASE_DIR = Path(tmp)
             SRC_DIR = BASE_DIR / 'src'
             SRC_DIR.mkdir()
-            copy_scaffold('self_test', quiet=True)
+            copy_scaffold(
+                'self_test',
+                quiet=True,
+                features=('api', 'tests', 'ruff'),
+            )
+            replace_placeholders('self_test', ('api', 'tests', 'ruff'))
             copied = (
                 SRC_DIR / 'self_test' / 'settings.py',
                 SRC_DIR / 'users' / 'models.py',
                 SRC_DIR / 'templates' / 'layout' / 'base.html',
                 SRC_DIR / 'static' / 'css' / 'main.css',
+                SRC_DIR / 'api' / 'urls.py',
+                SRC_DIR / 'api' / 'tests.py',
+                SRC_DIR / 'home' / 'tests.py',
                 BASE_DIR / '.gitignore',
             )
             for path in copied:
                 if not path.exists():
                     fail(f'Самопроверка: не найден {path}')
+
+            settings = SRC_DIR / 'self_test' / 'settings.py'
+            text = settings.read_text(encoding='utf-8')
+            if 'feature:' in text:
+                fail('Самопроверка: в settings.py остались маркеры фич.')
+            if 'rest_framework' not in text:
+                fail('Самопроверка: в settings.py нет настроек DRF.')
+            readme = (BASE_DIR / 'README.md').read_text(encoding='utf-8')
+            for token in ('/api/', 'manage.py test', 'ruff'):
+                if token not in readme:
+                    fail(f'Самопроверка: в README.md нет «{token}».')
+            if 'feature:' in readme:
+                fail('Самопроверка: в README.md остались маркеры фич.')
     finally:
         BASE_DIR, SRC_DIR = old_base, old_src
     UI.ok('Копирование scaffold: ок')
+
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix='django_project_generator_copy_'
+        ) as tmp:
+            BASE_DIR = Path(tmp)
+            SRC_DIR = BASE_DIR / 'src'
+            SRC_DIR.mkdir()
+            copy_scaffold('minimal_test', quiet=True, features=())
+            replace_placeholders('minimal_test', ())
+            if (SRC_DIR / 'api').exists():
+                fail('Самопроверка: пресет minimal скопировал приложение api.')
+            text = (SRC_DIR / 'minimal_test' / 'settings.py').read_text(
+                encoding='utf-8'
+            )
+            if 'rest_framework' in text:
+                fail('Самопроверка: пресет minimal оставил настройки DRF.')
+            if (SRC_DIR / 'home' / 'tests.py').exists():
+                fail('Самопроверка: пресет minimal скопировал тесты.')
+            readme = (BASE_DIR / 'README.md').read_text(encoding='utf-8')
+            for token in ('/api/', 'ruff'):
+                if token in readme:
+                    fail(
+                        'Самопроверка: README.md minimal упоминает '
+                        f'«{token}».'
+                    )
+    finally:
+        BASE_DIR, SRC_DIR = old_base, old_src
+    UI.ok('Пресеты: ок')
 
     if VIRTUALENV_PYZ.is_file():
         if not zipfile.is_zipfile(VIRTUALENV_PYZ):
@@ -756,6 +880,124 @@ def choose_django_version():
         if answer.isdigit() and 1 <= int(answer) <= len(available):
             return available[int(answer) - 1]
         UI.error('Введите номер варианта из списка.')
+
+
+def collect_feature_overrides(args):
+    """Собирает явные --with/--no-* переключения из аргументов."""
+    overrides = {}
+    for name in FEATURE_ORDER:
+        value = getattr(args, f'feature_{name}', None)
+        if value is not None:
+            overrides[name] = value
+    return overrides
+
+
+def resolve_features(preset, overrides):
+    """Собирает набор фич из пресета и явных переключений."""
+    if preset not in PRESETS:
+        fail(f'Неизвестный пресет: {preset}')
+    features = set(PRESETS[preset]['features'])
+    for name, enabled in overrides.items():
+        if name not in FEATURES:
+            fail(f'Неизвестная опция: {name}')
+        if enabled:
+            features.add(name)
+        else:
+            features.discard(name)
+    for name in list(features):
+        for required in FEATURES[name]['requires']:
+            if required not in features:
+                fail(
+                    f'Опция «{FEATURES[name]["label"]}» требует '
+                    f'«{FEATURES[required]["label"]}».'
+                )
+    return tuple(name for name in FEATURE_ORDER if name in features)
+
+
+def describe_features(features):
+    if not features:
+        return 'только база'
+    return ', '.join(FEATURES[name]['label'] for name in features)
+
+
+def feature_requirements(features):
+    lines = []
+    for name in FEATURE_ORDER:
+        if name in features:
+            lines.extend(FEATURES[name]['requirements'])
+    return lines
+
+
+def choose_features(preset=None, overrides=None):
+    """Спрашивает состав проекта, если он не задан флагами."""
+    overrides = overrides or {}
+    if preset is not None or overrides:
+        return resolve_features(preset or DEFAULT_PRESET, overrides)
+
+    UI.section('Состав проекта')
+    for index, (key, data) in enumerate(PRESETS.items(), start=1):
+        mark = ''
+        if key == DEFAULT_PRESET:
+            mark = UI.dim(' (по умолчанию)')
+        print(
+            f'  {UI.color(str(index), "cyan", bold=True)}) '
+            f'{UI.bold(data["label"])}{mark}'
+        )
+        print(f'     {UI.dim(data["description"])}')
+    print(
+        f'  {UI.color(str(len(PRESETS) + 1), "cyan", bold=True)}) '
+        f'{UI.bold("Настроить вручную")}'
+    )
+    print(f'     {UI.dim("выбрать каждый пункт отдельно")}')
+
+    preset_keys = list(PRESETS)
+    default_number = preset_keys.index(DEFAULT_PRESET) + 1
+    while True:
+        answer = UI.ask('Вариант', default=str(default_number))
+        if not answer:
+            return resolve_features(DEFAULT_PRESET, {})
+        if answer.isdigit():
+            number = int(answer)
+            if 1 <= number <= len(preset_keys):
+                return resolve_features(preset_keys[number - 1], {})
+            if number == len(preset_keys) + 1:
+                return ask_features_manually()
+        UI.error('Введите номер варианта из списка.')
+
+
+def ask_features_manually():
+    """Пошаговый выбор каждой опциональной фичи."""
+    selected = set(PRESETS[DEFAULT_PRESET]['features'])
+    UI.section('Дополнительные компоненты')
+    for name in FEATURE_ORDER:
+        data = FEATURES[name]
+        default = name in selected
+        UI.info(f'{UI.bold(data["label"])} — {data["description"]}')
+        if ask_yes_no('Включить?', default=default):
+            selected.add(name)
+        else:
+            selected.discard(name)
+
+    for name in list(selected):
+        for required in FEATURES[name]['requires']:
+            if required not in selected:
+                UI.warn(
+                    f'«{FEATURES[name]["label"]}» добавлена вместе с '
+                    f'«{FEATURES[required]["label"]}».'
+                )
+                selected.add(required)
+
+    return tuple(name for name in FEATURE_ORDER if name in selected)
+
+
+def write_feature_files(features):
+    """Кладёт служебный файл со списком компонентов проекта."""
+    if 'ruff' not in features:
+        return
+    source = SCAFFOLD_DIR / 'features' / 'ruff' / 'ruff.toml'
+    if not source.is_file():
+        fail('В scaffold отсутствует features/ruff/ruff.toml.')
+    shutil.copy2(source, BASE_DIR / 'ruff.toml')
 
 
 def venv_python():
@@ -970,7 +1212,7 @@ def prepare_venv():
     return python_exe
 
 
-def write_requirements(django_version):
+def write_requirements(django_version, features=()):
     template = (SCAFFOLD_DIR / 'requirements.txt').read_text(encoding='utf-8')
     lines = template.splitlines()
     updated = []
@@ -984,9 +1226,16 @@ def write_requirements(django_version):
     if not replaced:
         updated.insert(0, f'Django=={django_version}')
 
+    extra = feature_requirements(features)
+    if extra:
+        updated.extend(extra)
+
     requirements_path = BASE_DIR / 'requirements.txt'
     requirements_path.write_text('\n'.join(updated) + '\n', encoding='utf-8')
-    UI.info(f'requirements.txt: Django {django_version}')
+    suffix = ''
+    if features:
+        suffix = f' (+{describe_features(features)})'
+    UI.info(f'requirements.txt: Django {django_version}{suffix}')
     return requirements_path
 
 
@@ -1017,8 +1266,9 @@ def create_startproject(project_name, python_exe):
     )
 
 
-def copy_scaffold(project_name, quiet=False):
+def copy_scaffold(project_name, quiet=False, features=()):
     scaffold_src = SCAFFOLD_DIR / 'src'
+    features = set(features)
 
     shutil.copytree(
         scaffold_src / 'project_package',
@@ -1039,15 +1289,85 @@ def copy_scaffold(project_name, quiet=False):
     if gitignore.is_file():
         shutil.copy2(gitignore, BASE_DIR / '.gitignore')
 
+    readme = SCAFFOLD_DIR / 'README.md'
+    if readme.is_file() and not (BASE_DIR / 'README.md').exists():
+        shutil.copy2(readme, BASE_DIR / 'README.md')
 
-def replace_placeholders(project_name):
+    apply_features(features)
+
+
+def apply_features(features):
+    """Копирует в проект файлы выбранных фич из scaffold/features/."""
+    features = set(features)
+    features_dir = SCAFFOLD_DIR / 'features'
+    for name in features:
+        source = features_dir / name / 'src'
+        if not source.is_dir():
+            continue
+        for item in source.iterdir():
+            target = SRC_DIR / item.name
+            if item.is_dir():
+                shutil.copytree(item, target, dirs_exist_ok=True)
+            else:
+                shutil.copy2(item, target)
+
+
+def render_markers(features):
+    """Удаляет из файлов блоки, не относящиеся к выбранным фичам."""
+    features = set(features)
+    candidates = list(SRC_DIR.rglob('*'))
+    candidates.extend(
+        path
+        for path in BASE_DIR.iterdir()
+        if path.is_file() and path.suffix in MARKER_SUFFIXES
+    )
+    for path in candidates:
+        if not path.is_file() or path.suffix not in MARKER_SUFFIXES:
+            continue
+        try:
+            content = path.read_text(encoding='utf-8')
+        except (UnicodeDecodeError, OSError):
+            continue
+        updated = strip_marker_blocks(content, features)
+        if updated != content:
+            path.write_text(updated, encoding='utf-8')
+
+
+def strip_marker_blocks(content, features):
+    """Убирает блоки между маркерами feature:NAME для выключенных фич."""
+    result = []
+    stack = []
+    for line in content.splitlines(keepends=True):
+        match = FEATURE_MARKER_RE.match(line.strip())
+        if match:
+            closing, name = match.group(1), match.group(2)
+            if closing:
+                if stack:
+                    stack.pop()
+            else:
+                stack.append(name)
+            continue
+        if stack and stack[-1] not in features:
+            continue
+        result.append(line)
+    return ''.join(result)
+
+
+def replace_placeholders(project_name, features=()):
     site_name = project_name.replace('_', ' ').title()
     replacements = {
         PROJECT_NAME_PLACEHOLDER: project_name,
         SITE_NAME_PLACEHOLDER: site_name,
     }
 
-    for path in SRC_DIR.rglob('*'):
+    texts = list(SRC_DIR.rglob('*'))
+    texts.extend(
+        path
+        for path in BASE_DIR.iterdir()
+        if path.is_file() and path.name in ROOT_TEXT_FILES
+    )
+
+    for path in texts:
         if not path.is_file():
             continue
         try:
@@ -1059,6 +1379,8 @@ def replace_placeholders(project_name):
             updated = updated.replace(old, new)
         if updated != content:
             path.write_text(updated, encoding='utf-8')
+
+    render_markers(features)
 
     return site_name
 
@@ -1342,11 +1664,13 @@ def main():
     django_choice = choose_django_version()
     email = ask_email()
     password = ask_password()
+    features = choose_features(args.preset, collect_feature_overrides(args))
 
     UI.section('Параметры генерации')
     UI.kv('Имя проекта', project_name)
     UI.kv('Django', django_choice['version'])
     UI.kv('Python', sys.version.split()[0])
+    UI.kv('Состав', describe_features(features))
     UI.kv('E-mail SU', email)
     UI.kv('Целевой каталог', str(BASE_DIR))
     UI.kv('Порт', str(args.port))
@@ -1363,7 +1687,10 @@ def main():
     UI.ok('Виртуальное окружение готово')
 
     steps.next('Зависимости')
-    requirements_path = write_requirements(django_choice['version'])
+    requirements_path = write_requirements(
+        django_choice['version'],
+        features,
+    )
     install_requirements(python_exe, requirements_path)
     UI.ok('Зависимости установлены')
 
@@ -1372,8 +1699,9 @@ def main():
     UI.ok(f'Пакет {project_name} создан')
 
     steps.next('Файлы заготовки')
-    copy_scaffold(project_name)
-    site_name = replace_placeholders(project_name)
+    copy_scaffold(project_name, features=features)
+    site_name = replace_placeholders(project_name, features)
+    write_feature_files(features)
     UI.ok('Файлы scaffold скопированы')
 
     steps.next('Настройки и .env')

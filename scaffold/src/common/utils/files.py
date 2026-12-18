@@ -5,7 +5,6 @@
 import hashlib
 import os
 import re
-from typing import Tuple
 
 import pytils
 from PIL import Image
@@ -95,7 +94,7 @@ class FileUtils:
     @staticmethod
     def resize_and_crop_image(
         image_path: str,
-        max_size: Tuple[int, int] = (150, 150),
+        max_size: tuple[int, int] = (150, 150),
         quality: int = 85,
     ) -> None:
         """Вписывает изображение в холст ровно max_size с сохранением пропорций."""
@@ -138,8 +137,8 @@ class FileUtils:
     @staticmethod
     def resize_with_transparent_background(
         image_path: str,
-        max_size: Tuple[int, int] = (150, 150),
-        background_color: Tuple[int, int, int, int] = (255, 255, 255, 0),
+        max_size: tuple[int, int] = (150, 150),
+        background_color: tuple[int, int, int, int] = (255, 255, 255, 0),
     ) -> None:
         """Изменяет размер изображения с прозрачным фоном."""
         if not os.path.exists(image_path):

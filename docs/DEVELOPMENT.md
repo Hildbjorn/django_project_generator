@@ -12,6 +12,10 @@ django_project_generator/
 ├── scaffold/
 │   ├── .gitignore         # копируется в корень нового проекта
 │   ├── requirements.txt   # зависимости генерируемого проекта
+│   ├── features/          # файлы опциональных компонентов
+│   │   ├── api/src/api/   # приложение DRF
+│   │   ├── tests/src/     # тесты home и users
+│   │   └── ruff/ruff.toml # конфиг линтера
 │   └── src/               # файлы, накладываемые на startproject
 │       ├── .env.example
 │       ├── project_package/
@@ -123,3 +127,29 @@ Python 3.11 они не запускались. По метаданным пак
 6. Пересоберите единый файл: `python3 build_single_file.py`.
 7. Проверьте его: `python3 dist/cdp.pyz --self-test`.
 8. При необходимости обновите `dist/README.txt` и `docs/`.
+
+## Добавление опционального компонента
+
+1. Положите файлы в `scaffold/features/<name>/src/` так, чтобы пути
+   совпадали с путями внутри `src/` проекта.
+2. Опишите фичу в словаре `FEATURES` в `create_project.py`:
+   метку, описание, зависимости (`requires`) и строки `requirements`.
+3. Добавьте имя в `FEATURE_ORDER` и при необходимости в `PRESETS`.
+4. Если компонент требует правок в общих файлах, оберните их парными
+   маркерами:
+
+   ```python
+   # feature:api
+   ...
+   # /feature:api
+   ```
+
+   ```html
+   <!-- # feature:api -->
+   ...
+   <!-- # /feature:api -->
+   ```
+
+5. Добавьте фичу в проверки `--self-test` (наличие и отсутствие файлов
+   для включённого и минимального набора).
+6. Обновите `docs/USAGE.md` и `dist/README.txt` со списком флагов.
