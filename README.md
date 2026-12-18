@@ -137,23 +137,52 @@ python3 build_single_file.py
 Результат: `dist/cdp.pyz` (~6.9 МиБ). Внутри уже есть
 `scaffold`, `virtualenv.pyz` и `README.md`; рядом ничего не нужно.
 
-Запуск:
+## Запуск генератора:
 
+### Windows (PowerShell или cmd):
 ```bash
-# Linux / macOS
-chmod +x cdp.pyz
-./cdp.pyz --target /path/to/new/project
+  python cdp.pyz
+  python cdp.pyz --target C:\projects\mysite
+```
+  или запустить файл:
 
-# или через интерпретатор
-python3 cdp.pyz --target /path/to/new/project
+  **start.bat**
 
-# Windows
-py cdp.pyz --target C:\path\to\new\project
+
+### Linux / macOS:
+  ```bash
+  python3 cdp.pyz
+  ```
+
+  или:
+  ```bash
+  chmod +x cdp.pyz
+  ./cdp.pyz
+  ./cdp.pyz --target ~/projects/mysite
+  ```
+
+  или запустить файл:
+
+  **start.sh**
+
+
+### Параметры запуска:
+```bash
+  --target DIR     куда создать проект (по умолчанию текущая папка)
+  --port PORT      порт сервера (по умолчанию 8000)
+  --no-runserver   не запускать сервер
+  --no-browser     не открывать браузер
+  --plain          без цветов и анимации (для логов и CI)
+  --verbose        показывать команды и полный вывод
+  --self-test      проверить файл и выйти
+  --help           справка
 ```
 
 Без `--target` проект создаётся в текущем каталоге. После генерации
 `runserver` запускается автоматически, а браузер открывается на
-`http://127.0.0.1:8000/`. Полезные флаги:
+`http://127.0.0.1:8000/`. 
+
+**Полезные флаги:**
 
 ```bash
 python3 cdp.pyz --help
@@ -172,7 +201,7 @@ python3 cdp.pyz --verbose
 `.pyz` не является самостоятельным бинарником: на целевой машине должен
 быть Python 3.11+.
 
-### Интерфейс в терминале
+## Интерфейс в терминале
 
 Генератор оформлен как пошаговый мастер:
 
@@ -187,7 +216,7 @@ python3 cdp.pyz --verbose
 Если терминал не поддерживает цвета или вывод перенаправлен в файл,
 интерфейс автоматически переключается в простой текстовый режим.
 
-### Устройство `.pyz`
+## Устройство `.pyz`
 
 - `build_single_file.py` копирует `create_project.py` как `__main__.py`,
   добавляет `scaffold/`, `virtualenv.pyz` и `README.md`.
