@@ -1,0 +1,54 @@
+{% load static %}
+
+<section id="hero">
+  <div class="container">
+    <div class="row align-items-center g-4">
+      <div class="col-12 col-lg-7">
+        <h1 class="display-5 fw-bold">{{ site_name }}</h1>
+        <p class="lead text-body-secondary">{{ site_description }}</p>
+        <div class="d-flex flex-wrap gap-3">
+          {% if user.is_authenticated %}
+            <a href="{% url 'profile' %}" class="btn btn-primary btn-lg">
+              <i class="bi bi-person-workspace me-2"></i>Личный кабинет
+            </a>
+            {% if user.is_superuser %}
+              <a href="{% url 'admin:index' %}" class="btn btn-outline-primary btn-lg">
+                <i class="bi bi-sliders me-2"></i>Админ-панель
+              </a>
+            {% endif %}
+          {% else %}
+            <button
+              type="button"
+              class="btn btn-primary btn-lg"
+              hx-get="{% url 'profile_login_modal' %}"
+              hx-target="#modal-content"
+              hx-trigger="click"
+              data-bs-toggle="modal"
+              data-bs-target="#modal"
+            >
+              <i class="bi bi-box-arrow-in-right me-2"></i>Вход
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-lg"
+              hx-get="{% url 'profile_signup_modal' %}"
+              hx-target="#modal-content"
+              hx-trigger="click"
+              data-bs-toggle="modal"
+              data-bs-target="#modal"
+            >
+              <i class="bi bi-person-plus me-2"></i>Регистрация
+            </button>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-12 col-lg-5 text-center">
+        <img
+          src="{% static 'img/logo.png' %}"
+          class="img-fluid"
+          alt="{{ site_name }}"
+        />
+      </div>
+    </div>
+  </div>
+</section>

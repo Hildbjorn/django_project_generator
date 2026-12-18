@@ -1,0 +1,15 @@
+{% load static %}
+<a class="navbar-brand flex-nowrap" href="{% url 'index' %}">
+  <span
+    class="d-inline-flex align-items-center justify-content-center bg-white rounded-circle flex-shrink-0"
+    style="width: 42px; height: 42px; padding: 4px;"
+  >
+    <img
+      id="navbar_brand_logo"
+      src="{% static 'img/logo.png' %}"
+      alt="{{ site_name }}"
+      style="max-width: 34px; max-height: 34px; width: auto; height: auto;"
+    />
+  </span>
+  <span class="mx-3 fs-4 fw-bold">{{ site_name }}</span>
+</a>

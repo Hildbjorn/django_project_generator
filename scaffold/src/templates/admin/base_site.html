@@ -1,0 +1,37 @@
+{% extends 'admin/base.html' %}
+{% load static %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="any" />
+  <link rel="icon" type="image/png" sizes="16x16" href="{% static 'img/favicon-16x16.png' %}" />
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'img/favicon-32x32.png' %}" />
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'img/apple-touch-icon.png' %}" />
+  <link href="{% static 'css/admin.css' %}" rel="stylesheet" type="text/css" />
+  <script type="text/javascript" src="{% static 'js/admin.js' %}"></script>
+{% endblock %}
+
+{% block title %}
+  {% if subtitle %}{{ subtitle }} | {% endif %}
+  {{ title }} | {{ site_title|default:_('Django site admin') }}
+{% endblock %}
+
+{% block branding %}
+  <div id="site-name" style="display: flex; align-items: center; gap: 8px;">
+    <span
+      style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 3px; background: #fff; border-radius: 50%; flex-shrink: 0;"
+    >
+      <img
+        src="{% static 'img/logo.png' %}"
+        alt=""
+        style="max-width: 26px; max-height: 26px; width: auto; height: auto;"
+      />
+    </span>
+    <a href="{% url 'admin:index' %}">{{ site_header|default:_('Django administration') }}</a>
+  </div>
+  {% if user.is_anonymous %}
+    {% include 'admin/color_theme_toggle.html' %}
+  {% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
