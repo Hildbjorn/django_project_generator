@@ -7,16 +7,13 @@
 >
   <div class="container py-0">
     <a class="navbar-brand flex-nowrap py-0" href="{% url 'index' %}">
-      <span
-        class="d-inline-flex align-items-center justify-content-center bg-white rounded-circle flex-shrink-0"
-        style="width: 24px; height: 24px; padding: 2px;"
-      >
-        <img
-          src="{% static 'img/logo.png' %}"
-          alt="{{ site_name }}"
-          style="max-width: 20px; max-height: 20px; width: auto; height: auto;"
-        />
-      </span>
+      <img
+        class="rounded-circle flex-shrink-0"
+        src="{% static 'img/logo.png' %}"
+        alt="{{ site_name }}"
+        width="24"
+        height="24"
+      />
       <span class="ms-1 fs-6 fw-bold">{{ site_name }}</span>
     </a>
 

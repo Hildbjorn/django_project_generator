@@ -5,9 +5,13 @@
     <div class="row g-4 footer__top">
       <div class="col-12 col-lg-4">
         <a class="footer__brand" href="{% url 'index' %}#hero">
-          <span class="footer__brand-logo">
-            <img src="{% static 'img/logo.png' %}" alt="{{ site_name }}" />
-          </span>
+          <img
+            class="footer__brand-logo"
+            src="{% static 'img/logo.png' %}"
+            alt="{{ site_name }}"
+            width="36"
+            height="36"
+          />
           <span class="footer__brand-name">{{ site_name }}</span>
         </a>
         <p class="footer__about">

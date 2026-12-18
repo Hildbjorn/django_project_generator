@@ -8,7 +8,8 @@ django_project_generator/
 ├── build_single_file.py   # сборка единого .pyz
 ├── create-env.sh          # ручной запуск virtualenv.pyz (Linux/macOS)
 ├── virtualenv.pyz         # резервное создание env (zipapp virtualenv)
-├── cdp_logo.png           # исходник логотипа
+├── assets/
+│   └── cdp_logo.ico       # исходник логотипа и favicon
 ├── scaffold/
 │   ├── .gitignore         # копируется в корень нового проекта
 │   ├── requirements.txt   # зависимости генерируемого проекта
@@ -131,6 +132,47 @@ Python 3.11 они не запускались. По метаданным пак
 6. Пересоберите единый файл: `python3 build_single_file.py`.
 7. Проверьте его: `python3 dist/cdp.pyz --self-test`.
 8. При необходимости обновите `dist/README.txt` и `docs/`.
+
+## Логотип и favicon
+
+Исходник — `assets/cdp_logo.ico` (256×256, прозрачные углы). Из него
+собирается весь набор в `scaffold/src/static/img/`:
+
+```python
+from PIL import Image
+
+source = Image.open('assets/cdp_logo.ico').convert('RGBA')
+BG = (26, 43, 99, 255)   # цвет круга в исходнике
+
+def square(size, background=None):
+    canvas = Image.new('RGBA', (size, size), background or (0, 0, 0, 0))
+    canvas.alpha_composite(source.resize((size, size), Image.LANCZOS))
+    return canvas
+
+square(256).save('scaffold/src/static/img/logo.png', optimize=True)
+for size in (16, 32, 64):
+    square(size).save(f'scaffold/src/static/img/favicon-{size}x{size}.png')
+square(180, BG).convert('RGB').save(
+    'scaffold/src/static/img/apple-touch-icon.png'
+)
+square(256).save(
+    'scaffold/src/static/img/favicon.ico',
+    format='ICO',
+    sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+)
+```
+
+Правила:
+
+- `logo.png` — 256×256 с прозрачностью, круглый рисунок уже в исходнике,
+  поэтому CSS-подложка не нужна: `border-radius: 50%` достаточно.
+- `favicon.ico` должен быть **многоразмерным** — иначе Windows и старые
+  браузеры берут единственный размер и мылят.
+- `apple-touch-icon.png` — без альфы, на цвете `#1A2B63`: iOS закрашивает
+  прозрачность чёрным.
+- `theme-color` в `layout/components/favicons.html` совпадает с цветом
+  логотипа.
+- Шаблоны задают `width`/`height` у `<img>`, чтобы не было скачка вёрстки.
 
 ## Добавление опционального компонента
 

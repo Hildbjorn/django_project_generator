@@ -22,6 +22,7 @@ import re
 import secrets
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -609,6 +610,25 @@ def prepare_resources():
     VIRTUALENV_PYZ = _TEMP_DIR / 'virtualenv.pyz'
 
 
+def read_ico_sizes(path):
+    """Читает список размеров из заголовка .ico (без внешних зависимостей)."""
+    data = path.read_bytes()
+    if len(data) < 6:
+        fail('favicon.ico повреждён: файл короче заголовка.')
+    reserved, kind, count = struct.unpack('<HHH', data[:6])
+    if reserved != 0 or kind != 1 or count == 0:
+        fail('favicon.ico повреждён: неверный заголовок ICO.')
+    sizes = []
+    for index in range(count):
+        offset = 6 + index * 16
+        if offset + 16 > len(data):
+            fail('favicon.ico повреждён: обрезанная таблица записей.')
+        width = data[offset] or 256
+        height = data[offset + 1] or 256
+        sizes.append((width, height))
+    return sorted(sizes)
+
+
 def run_self_test():
     UI.section(f'Самопроверка · v{__version__}')
     UI.kv('Версия', __version__)
@@ -625,6 +645,9 @@ def run_self_test():
         'src/static/css/main.css',
         'src/static/img/logo.png',
         'src/static/img/favicon.ico',
+        'src/static/img/favicon-16x16.png',
+        'src/static/img/favicon-32x32.png',
+        'src/static/img/favicon-64x64.png',
         'src/static/img/apple-touch-icon.png',
         'src/.env.example',
         'features/auth_custom/src/users/models.py',
@@ -636,6 +659,14 @@ def run_self_test():
     for relative in required:
         if not (SCAFFOLD_DIR / relative).is_file():
             fail(f'В scaffold отсутствует обязательный файл: {relative}')
+
+    # favicon.ico должен содержать несколько размеров, иначе браузеры
+    # и проводник масштабируют единственную картинку.
+    ico_path = SCAFFOLD_DIR / 'src/static/img/favicon.ico'
+    sizes = read_ico_sizes(ico_path)
+    if len(sizes) < 3:
+        fail(f'favicon.ico содержит только размеры {sizes}.')
+    UI.kv('favicon.ico', ', '.join(f'{w}×{h}' for w, h in sizes))
 
     files = [path for path in SCAFFOLD_DIR.rglob('*') if path.is_file()]
     UI.kv('Файлов', str(len(files)))

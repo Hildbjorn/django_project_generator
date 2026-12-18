@@ -309,14 +309,17 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
 - `layout/components/*` — сообщения, модальные окна, спиннеры, favicons;
 - `layout/404.html`, `layout/access_denied.html`;
 - `registration/*` — вход, регистрация, выход, сброс пароля и письмо;
-- `admin/base_site.html` — стили админ-панели.
+- `admin/base_site.html` — шаблон админ-панели: иконки, стили и логотип.
 
 ### static
 
 Минимальный, но рабочий набор:
 
 - `css/main.css` — заранее скомпилированные стили;
-- `css/admin.css` — стили админ-панели;
+- `css/admin.css` — стили админ-панели: переопределяют CSS-переменные
+  Django под палитру проекта и повторяют типографику сайта; полный
+  Bootstrap тут не подключается, потому что шаблоны админки не используют
+  его классы, а его сброс перебивал стили Django;
 - `css/*.scss` — исходники для будущих правок;
 - `bootstrap/scss` — исходники Bootstrap для перекомпиляции;
 - `bootstrap/js/bootstrap.bundle.min.js`;
@@ -326,9 +329,13 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
   tooltips;
 - `js/admin.js` — предпросмотр изображений в админке;
 - `fonts/Roboto` — Regular, Medium, Bold, Black;
-- `img/logo.png` — логотип проекта;
-- `img/favicon.ico`, `img/favicon-16x16.png`, `img/favicon-32x32.png`,
-  `img/favicon-64x64.png`, `img/apple-touch-icon.png` — иконки.
+- `img/logo.png` — логотип проекта (256×256, из `cdp_logo.ico`),
+  используется в шапке, мини-шапке, подвале и админ-панели;
+- `img/favicon.ico` — многоразмерный (16/32/48/64/128/256);
+- `img/favicon-16x16.png`, `img/favicon-32x32.png`,
+  `img/favicon-64x64.png` — PNG-иконки;
+- `img/apple-touch-icon.png` — 180×180 на фоне цвета логотипа
+  (`#1A2B63`), без прозрачности: iOS закрашивает альфу чёрным.
 
 `img/no_photo.svg` — заглушка аватара — лежит в фиче `auth_custom`
 вместе с `common/admin_utils.py` и появляется только в кастомном режиме
