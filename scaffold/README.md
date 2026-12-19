@@ -32,6 +32,19 @@ python manage.py runserver
 - Bootstrap 5, Bootstrap Icons, HTMX и шрифты лежат локально в `static/`;
 - стили собираются из SCSS в `src/static/css/main.css`.
 
+<!-- # feature:chartjs -->
+## Графики
+
+Chart.js лежит локально в `src/static/chartjs/chart.umd.min.js` и подключён
+в `templates/layout/base.html`. На главной странице есть раздел
+«Скорость запуска» с диаграммой: шапка меню «Стек технологий» ведёт на
+якорь `#chartjs`.
+
+Данные и настройки графика — в `src/static/js/chartjs-init.js`,
+стили раздела — в `src/static/css/chartjs.css`. Сетевые запросы
+к CDN не выполняются.
+
+<!-- # /feature:chartjs -->
 <!-- # feature:api -->
 ## API
 

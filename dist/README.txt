@@ -43,17 +43,26 @@ Linux / macOS:
   --plain          без цветов и анимации (для логов и CI)
   --verbose        показывать команды и полный вывод
   --self-test      проверить файл и выйти
-  --preset NAME    состав: minimal, standard (по умолчанию), full
-  --api / --no-api       включить или выключить DRF API
-  --tests / --no-tests   включить или выключить smoke-тесты
-  --ruff / --no-ruff     включить или выключить конфиг ruff
+  --preset NAME    состав: plain, minimal, standard (по умолчанию),
+                   chartjs, full
+  --api / --no-api           включить или выключить DRF API
+  --chartjs / --no-chartjs   включить или выключить локальный Chart.js
+  --tests / --no-tests       включить или выключить smoke-тесты
+  --ruff / --no-ruff         включить или выключить конфиг ruff
   --auth MODE      авторизация: custom (по умолчанию) или standard
   --help           справка
 
 Состав проекта:
-  minimal   - только база: Django, лендинг, Bootstrap, HTMX, SCSS
+  plain     - только Django и админка: без Bootstrap, HTMX, SCSS, капчи
+              и кастомной авторизации; страница-заглушка
+  minimal   - база: Django, лендинг, Bootstrap, HTMX, SCSS, авторизация
   standard  - база + DRF API (/api/health/ и /api/me/)
-  full      - база + DRF API + тесты + ruff.toml
+  chartjs   - база + DRF API + локальный Chart.js и график на главной
+  full      - база + DRF API + Chart.js + тесты + ruff.toml
+
+Пресет plain несовместим с --api, --chartjs, --tests и --ruff:
+любой из этих флагов завершит запуск ошибкой. --auth для plain
+игнорируется.
 
 Авторизация (отдельно от пресета):
   custom    - приложение users: вход по e-mail, подтверждение почты,
@@ -64,6 +73,7 @@ Linux / macOS:
 Логин суперпользователя спрашивается после выбора режима:
   custom    - e-mail (он же логин)
   standard  - username (по умолчанию admin) и e-mail для писем
+  plain     - username (по умолчанию admin) и e-mail для писем
 
 Если указан --preset, --auth или любой переключатель, вопрос о составе
 не задаётся - удобно для скриптов и CI.

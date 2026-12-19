@@ -20,8 +20,14 @@ django_project_generator/
 │   │   ├── auth_standard/tests/# тесты accounts
 │   │   ├── api/src/api/        # приложение DRF
 │   │   ├── api/tests/          # тесты api
+│   │   ├── chartjs/src/        # Chart.js, стили и секция лендинга
 │   │   ├── tests/src/          # тесты home
 │   │   └── ruff/ruff.toml      # конфиг линтера
+│   ├── plain/             # заготовка «чистого Django»
+│   │   ├── .gitignore
+│   │   ├── requirements.txt
+│   │   ├── README.md
+│   │   └── src/           # настройки, маршруты, страница-заглушка
 │   └── src/               # файлы, накладываемые на startproject
 │       ├── .env.example
 │       ├── project_package/
@@ -108,7 +114,15 @@ python3 dist/cdp.pyz --version
 - главная страница (лендинг) проверена в headless Chromium на
   1024×768, 1280×720, 1366×768, 1440×900 и 1920×1080 — hero, «О шаблоне»
   и «Стек технологий» занимают минимум высоту экрана, а на невысоких
-  экранах блоки уплотняются, чтобы контент не вылезал за границы раздела.
+  экранах блоки уплотняются, чтобы контент не вылезал за границы раздела;
+- пресеты `plain` и `chartjs` проверены реальной генерацией: структура
+  каталогов совпадает с ожидаемой, `manage.py check` без замечаний,
+  страница `/` отдаёт `200`;
+- раздел `#chartjs` проверен в headless Chromium на 1440×1100 и 760×1300:
+  горизонтальная диаграмма, три карточки-показателя и легенда вписываются
+  в лендинг, на узком экране карточки переносятся в одну колонку;
+- `chartjs.css` — обычный CSS (без SCSS-вложенности), это проверяет
+  отдельный блок `--self-test` («CSS фич: ок»).
 
 `.pyz` собран и проверен на Linux. Код запуска использует только
 переносимые API Python (`pathlib`, `zipfile`, `subprocess`, `tempfile`,
@@ -198,7 +212,44 @@ square(256).save(
 
 5. Добавьте фичу в проверки `--self-test` (наличие и отсутствие файлов
    для включённого и минимального набора).
-6. Обновите `docs/USAGE.md` и `dist/README.txt` со списком флагов.
+6. Обновите `docs/USAGE.md`, `README.md` и `dist/README.txt`
+   со списком флагов.
+
+### Пресет `plain` (отдельная база)
+
+`plain` — не фича, а вторая заготовка в `scaffold/plain/`, потому что
+«чистый Django» не содержит ни `common/`, ни `home/`, ни статики, ни
+авторизации. Копирование идёт через `scaffold_base(features)`: при
+наличии `plain` в наборе берётся `scaffold/plain/`, иначе `scaffold/`.
+
+- В `PRESETS` у каждого пресета есть `base: 'full' | 'plain'`;
+  `resolve_features` для базы `plain` возвращает `('plain',)` и падает
+  на любой включённый переключатель с лендингом.
+- `is_plain(features)` используется в `copy_scaffold`,
+  `write_requirements`, `makemigrations`, `create_superuser`
+  и `main()` (вопрос о суперпользователе).
+- В `plain` нет своих моделей: `makemigrations` пропускается, выполняется
+  только `migrate`, а `createsuperuser` получает
+  `DJANGO_SUPERUSER_USERNAME`.
+- Ветку `plain` покрывает отдельный блок `--self-test`
+  («Чистый Django: ок»).
+
+### Chart.js
+
+`chartjs` — обычная фича: `scaffold/features/chartjs/src/` содержит
+
+- `static/chartjs/chart.umd.min.js` — локальная сборка Chart.js 4.4.7
+  (без `sourceMappingURL`, чтобы не было запроса к CDN);
+- `static/css/chartjs.css` — стили секции; это обычный CSS, а не SCSS:
+  файл подключается напрямую и не собирается через `main.scss`;
+- `static/js/chartjs-init.js` — данные и настройки диаграммы;
+- `home/templates/home/components/chartjs.html` — секция `#chartjs`.
+
+Подключение в `src/templates/layout/base.html`, вставка секции в
+`home/index.html`, пункт меню в `layout/header/nav_links.html` и ссылка
+в подвале обёрнуты маркерами `# feature:chartjs`. Версия библиотеки
+указана в `static/chartjs/chart.umd.min.js` (заголовок файла) — при
+обновлении замените файл целиком и проверьте `chartjs-init.js`.
 
 ## Режимы авторизации
 
@@ -213,9 +264,10 @@ square(256).save(
 - Порядок в `main()` важен: сначала `choose_features(...)` (пресет и
   `--auth`), затем данные суперпользователя. Иначе можно ввести e-mail,
   а получить проект с входом по `username` — и не войти.
-- В `custom` логин — это e-mail, в `standard` — `username`, который
-  спрашивает `ask_username()` и передаётся в `createsuperuser` через
-  `DJANGO_SUPERUSER_USERNAME`. E-mail в `standard` нужен только для писем.
+- В `custom` логин — это e-mail, в `standard` и `plain` — `username`,
+  который спрашивает `ask_username()` и передаётся в `createsuperuser`
+  через `DJANGO_SUPERUSER_USERNAME`. E-mail в `standard` нужен только
+  для писем.
 - Итоговый отчёт и `--self-test` (через `inspect.getsource`) проверяют,
   что `choose_features` вызывается раньше шага «Суперпользователь».
 - Файлы режимов лежат в `scaffold/features/auth_custom/src/` и

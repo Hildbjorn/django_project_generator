@@ -50,8 +50,9 @@
    python3 cdp.pyz
    ```
 
-4. Ответьте на вопросы мастера: имя проекта, версия Django, e-mail
-   и пароль суперпользователя, состав проекта (пресет или ручной выбор).
+4. Ответьте на вопросы мастера: имя проекта, версия Django, состав проекта
+   (пресет или ручной выбор), режим авторизации, данные
+   суперпользователя и пароль.
 5. После генерации запустится `runserver` и откроется
    `http://127.0.0.1:8000/`. Остановка — `Ctrl+C`.
 
@@ -103,8 +104,9 @@ python3 create_project.py --target ~/projects/mysite
 | `--plain`, `--no-color` | без цветов, рамок и анимации |
 | `-v`, `--verbose` | показывать команды и полный вывод |
 | `--self-test` | проверить встроенные ресурсы и выйти |
-| `--preset NAME` | состав проекта: `minimal`, `standard` (по умолчанию), `full` |
+| `--preset NAME` | состав проекта: `plain` (чистый Django), `minimal`, `standard` (по умолчанию), `chartjs`, `full` |
 | `--api`, `--no-api` | включить или выключить DRF API |
+| `--chartjs`, `--no-chartjs` | включить или выключить локальный Chart.js |
 | `--tests`, `--no-tests` | включить или выключить smoke-тесты |
 | `--ruff`, `--no-ruff` | включить или выключить конфиг ruff |
 | `--auth MODE` | режим авторизации: `custom` (по умолчанию) или `standard` |
@@ -113,17 +115,23 @@ python3 create_project.py --target ~/projects/mysite
 
 ## Состав проекта
 
-База одинакова во всех режимах и не зависит от пресета: Django, приложение
+Пресеты с лендингом используют общую базу: Django, приложение
 пользователей, вход, регистрация, сброс пароля, капча, локальные
-Bootstrap/HTMX/шрифты, SCSS и лендинг на главной.
+Bootstrap/HTMX/шрифты, SCSS и лендинг на главной. Пресет `plain`
+собирается отдельно — без всего перечисленного.
 
-Пресеты управляют только дополнительными компонентами:
-
-| Пресет | Что добавляется |
+| Пресет | Что создаётся |
 |---|---|
-| `minimal` | ничего дополнительно |
-| `standard` (по умолчанию) | DRF API: `/api/health/` и `/api/me/` |
-| `full` | DRF API, smoke-тесты и `ruff.toml` |
+| `plain` | только Django, `django.contrib.admin` и страница-заглушка; без сторонних пакетов, Bootstrap, HTMX, SCSS, капчи и авторизации |
+| `minimal` | база с лендингом, без дополнительных компонентов |
+| `standard` (по умолчанию) | база + DRF API: `/api/health/` и `/api/me/` |
+| `chartjs` | база + DRF API + локальный Chart.js и раздел с графиком |
+| `full` | база + DRF API + Chart.js + smoke-тесты + `ruff.toml` |
+
+Пресет `plain` несовместим с дополнительными компонентами: `--api`,
+`--chartjs`, `--tests`, `--ruff` для него завершатся ошибкой, а `--auth`
+игнорируется. Это сделано намеренно — «чистый Django» не должен
+обрастать зависимостями.
 
 Режим авторизации — отдельная, независимая от пресета ось:
 
@@ -137,11 +145,13 @@ Bootstrap/HTMX/шрифты, SCSS и лендинг на главной.
 
 Режим выбирается до ввода данных суперпользователя, поэтому мастер
 спрашивает именно тот логин, которым потом можно войти: в `custom` — e-mail,
-в `standard` — `username` (по умолчанию `admin`) и e-mail для писем.
+в `standard` и `plain` — `username` (по умолчанию `admin`) и e-mail для писем.
 
 ```bash
+py cdp.pyz --preset plain
 py cdp.pyz --preset full
-py cdp.pyz --preset minimal --api --tests
+py cdp.pyz --preset chartjs
+py cdp.pyz --preset minimal --api --chartjs
 py cdp.pyz --no-ruff
 py cdp.pyz --auth standard
 py cdp.pyz --preset minimal --auth standard
@@ -167,17 +177,22 @@ py cdp.pyz --preset minimal --auth standard
     ├── users/            # режим --auth custom (по умолчанию)
     ├── accounts/         # режим --auth standard
     ├── home/
-    ├── api/              # REST API (пресеты standard и full)
+    ├── api/              # REST API (пресеты standard, chartjs, full)
     ├── templates/
-    ├── static/
+    ├── static/           # в т.ч. chartjs/ при фиче Chart.js
     ├── media/
     ├── locale/
     └── db.sqlite3
 ```
 
-Главная страница — готовый лендинг с разделами «О шаблоне» и «Стек
-технологий»: навигация с выпадающим меню, секции в высоту экрана,
-адаптивная вёрстка Bootstrap 5 и отдельный подвал со ссылками.
+В пресете `plain` структура заметно короче: `manage.py`, пакет настроек,
+`templates/home.html` и `db.sqlite3` — без `common/`, `home/`, `static/`
+и приложений авторизации.
+
+Главная страница — готовый лендинг с разделами «О шаблоне», «Стек
+технологий» и (при включённом Chart.js) «Скорость запуска»: навигация
+с выпадающим меню, секции в высоту экрана, адаптивная вёрстка Bootstrap 5
+и отдельный подвал со ссылками.
 
 ## Документация
 

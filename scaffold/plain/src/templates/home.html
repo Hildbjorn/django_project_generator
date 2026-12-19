@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ site_name }}</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f8f9fa;
+        --panel: #ffffff;
+        --text: #2c3e50;
+        --muted: #6b7b8c;
+        --accent: #2980b9;
+        --border: #dfe6ec;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1b2733;
+          --panel: #22303f;
+          --text: #f8f9fa;
+          --muted: #a9b8c7;
+          --accent: #6cb2e0;
+          --border: #32465a;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        margin: 0;
+        padding: 1.5rem;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        line-height: 1.6;
+      }
+
+      main {
+        width: 100%;
+        max-width: 32rem;
+        padding: 2rem;
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        background: var(--panel);
+      }
+
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+      }
+
+      p {
+        margin: 0 0 1rem;
+        color: var(--muted);
+      }
+
+      ul {
+        margin: 0;
+        padding-left: 1.1rem;
+      }
+
+      li {
+        margin-bottom: 0.35rem;
+      }
+
+      code {
+        padding: 0.1em 0.35em;
+        border-radius: 0.25rem;
+        background: var(--bg);
+        font-size: 0.9em;
+      }
+
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+
+  <body>
+    <main>
+      <h1>{{ site_name }}</h1>
+      <p>Проект создан. Это стартовая страница-заглушка.</p>
+
+      <ul>
+        <li>Админ-панель: <a href="/admin/">/admin/</a></li>
+        <li>Настройки: <code>{{ project_name }}/settings.py</code></li>
+        <li>Маршруты: <code>{{ project_name }}/urls.py</code></li>
+        <li>Шаблон: <code>templates/home.html</code></li>
+      </ul>
+    </main>
+  </body>
+</html>

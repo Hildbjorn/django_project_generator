@@ -4,8 +4,8 @@
 
 1. Разбирает флаги `--target`, `--port`, `--self-test`, `--no-runserver`,
    `--no-browser`, `--plain`, `--verbose`, `--version`, `--preset`,
-   `--auth` и переключатели фич `--api/--no-api`, `--tests/--no-tests`,
-   `--ruff/--no-ruff`.
+   `--auth` и переключатели фич `--api/--no-api`, `--chartjs/--no-chartjs`,
+   `--tests/--no-tests`, `--ruff/--no-ruff`.
 2. Проверяет версию Python и наличие `scaffold/` (в исходниках или внутри
    `.pyz`).
 3. Определяет целевой каталог: `--target` или текущий каталог. Создаёт
@@ -27,7 +27,8 @@
    или любой переключатель фичи, вопрос не задаётся.
 9. Запрашивает данные суперпользователя — уже зная режим авторизации:
    - в `custom` — e-mail (он же логин);
-   - в `standard` — логин (`username`, по умолчанию `admin`) и e-mail.
+   - в `standard` и `plain` — логин (`username`, по умолчанию `admin`)
+     и e-mail.
    - Пароль вводится скрыто и повторяется дважды.
    - Минимальная длина — 8 символов.
 10. Создаёт виртуальное окружение `env/`.
@@ -50,13 +51,18 @@
     `env/bin/python -m pip install -r requirements.txt`.
 13. Создаёт `src/` и выполняет в нём:
     `django-admin startproject <project_name> .`.
-14. Копирует содержимое `scaffold/src/` в `src/`.
-    - `scaffold/src/project_package/` копируется как `src/<project_name>/`.
-    - Остальные приложения, шаблоны и статика копируются как есть.
+14. Копирует заготовку в `src/`.
+    - Для пресетов с лендингом берётся `scaffold/src/`:
+      `scaffold/src/project_package/` копируется как `src/<project_name>/`,
+      остальные приложения, шаблоны и статика копируются как есть.
+    - Для пресета `plain` берётся `scaffold/plain/` целиком:
+      настройки, маршруты, страница-заглушка, `.env.example`, `.gitignore`
+      и `README.md`.
 15. Копирует файлы выбранных фич из `scaffold/features/<name>/src/`.
     - Для `ruff` кладёт `ruff.toml` в корень проекта.
     - Тесты фич из `scaffold/features/<name>/tests/src/` копируются только
       при включённой фиче `tests`.
+    - Для `plain` шаг пропускается: дополнительных фич у пресета нет.
 16. Подставляет `__PROJECT_NAME__` и `__SITE_NAME__` во все текстовые файлы
     и удаляет блоки `# feature:<name>` отключённых фич.
 17. Создаёт `src/.env` на основе `.env.example`.
@@ -69,6 +75,8 @@
     - `manage.py migrate --noinput`
     - `manage.py createsuperuser --noinput`
     - `manage.py check`
+    - в пресете `plain` шаг `makemigrations` пропускается: своих моделей
+      в проекте нет, выполняется только `migrate`.
 20. В режиме исходников спрашивает, удалить ли `scaffold/`, если он лежит
     в целевом каталоге. В режиме `.pyz` ничего не удаляет: временные
     ресурсы чистятся автоматически.
@@ -82,21 +90,47 @@
 
 ## Состав проекта и пресеты
 
-База одинакова во всех режимах и не зависит от пресета: Django, приложение
+Пресеты с лендингом используют общую базу: Django, приложение
 пользователей, вход, регистрация, сброс пароля, капча, локальные
-Bootstrap/HTMX/шрифты, SCSS и лендинг на главной.
+Bootstrap/HTMX/шрифты, SCSS и лендинг на главной. Пресет `plain`
+собирается из отдельной заготовки `scaffold/plain/` и ничего из этого
+не содержит.
 
-Пресеты управляют только дополнительными компонентами:
-
-| Пресет | Что добавляется |
+| Пресет | Что создаётся |
 |---|---|
-| `minimal` | ничего дополнительно |
-| `standard` (по умолчанию) | DRF API: `djangorestframework`, `/api/health/`, `/api/me/` |
-| `full` | DRF API + smoke-тесты + `ruff.toml` |
+| `plain` | только `django.contrib.*` (админка, auth, sessions), настройки, `.env`, `requirements.txt` с `Django` и `python-dotenv`, страница-заглушка `templates/home.html` |
+| `minimal` | база с лендингом, без дополнительных компонентов |
+| `standard` (по умолчанию) | база + DRF API: `djangorestframework`, `/api/health/`, `/api/me/` |
+| `chartjs` | база + DRF API + локальный Chart.js и раздел «Скорость запуска» на главной |
+| `full` | база + DRF API + Chart.js + smoke-тесты + `ruff.toml` |
 
 Интерактивный мастер показывает список пресетов и пункт «Настроить
 вручную», где каждый компонент включается отдельным вопросом
-(`api`, `tests`, `ruff`).
+(`api`, `chartjs`, `tests`, `ruff`).
+
+### Чистый Django
+
+`--preset plain` — отдельная заготовка, а не набор переключателей:
+
+- нет `common/`, `home/`, `users/`, `accounts/`, `api/`;
+- нет Bootstrap, Bootstrap Icons, HTMX, шрифтов, SCSS и `django-simple-captcha`;
+- нет кастомной авторизации: только `django.contrib.auth` и админка;
+- `requirements.txt` содержит лишь `Django` и `python-dotenv`.
+
+Поэтому `plain` несовместим с `--api`, `--chartjs`, `--tests`, `--ruff`:
+любой включённый переключатель завершит запуск ошибкой с объяснением.
+`--auth` для `plain` просто игнорируется с предупреждением, а
+суперпользователь создаётся по `username`.
+
+### Chart.js
+
+Фича `chartjs` кладёт локальную сборку библиотеки
+`src/static/chartjs/chart.umd.min.js` (в CDN не обращается), стили
+`src/static/css/chartjs.css` и скрипт `src/static/js/chartjs-init.js`.
+На главной появляется секция `#chartjs` с диаграммой «сколько времени
+экономит генератор», а ссылка на неё — в выпадающем меню «Стек
+технологий» и в подвале. Данные демонстрационные, их место —
+`chartjs-init.js`.
 
 ### Режим авторизации
 
@@ -120,20 +154,24 @@ Bootstrap/HTMX/шрифты, SCSS и лендинг на главной.
 
 - `custom` — только e-mail (он же логин);
 - `standard` — логин (`username`, по умолчанию `admin`) и e-mail,
-  который используется для писем.
+  который используется для писем;
+- `plain` — логин (`username`) и e-mail, как в `standard`.
 
 Флаги для скриптов и CI:
 
 ```bash
+python cdp.pyz --preset plain
 python cdp.pyz --preset full
-python cdp.pyz --preset minimal --api --tests
+python cdp.pyz --preset chartjs
+python cdp.pyz --preset minimal --api --chartjs
 python cdp.pyz --no-ruff
 python cdp.pyz --preset standard --no-api
 python cdp.pyz --auth standard
 ```
 
 - `--preset` задаёт базовый набор, а `--api/--no-api`,
-  `--tests/--no-tests`, `--ruff/--no-ruff` переопределяют отдельные пункты.
+  `--chartjs/--no-chartjs`, `--tests/--no-tests`, `--ruff/--no-ruff`
+  переопределяют отдельные пункты.
 - `--auth` выбирает режим авторизации и не влияет на пресет.
 - Если задан `--preset`, `--auth` или хотя бы один переключатель, вопрос
   о составе не задаётся. Этого достаточно для неинтерактивных сценариев,
@@ -143,10 +181,12 @@ python cdp.pyz --auth standard
 Как это устроено в `scaffold`:
 
 - `scaffold/features/<name>/src/` — файлы, которые появляются только
-  с включённой фичей (приложения `users` и `accounts`, `api`, тесты);
+  с включённой фичей (приложения `users` и `accounts`, `api`, Chart.js);
 - `scaffold/features/<name>/tests/src/` — тесты фичи, они копируются
   только при включённой фиче `tests`;
 - `scaffold/features/ruff/ruff.toml` копируется в корень проекта;
+- `scaffold/plain/` — отдельная заготовка «чистого Django» со своими
+  настройками, `README.md` и `requirements.txt`;
 - в обычных файлах scaffold используются парные маркеры
   `# feature:api` … `# /feature:api` (в шаблонах — внутри комментария
   `<!-- ... -->`); блоки выключенных фич удаляются при генерации;
@@ -207,12 +247,35 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
     ├── users/                # режим --auth custom (по умолчанию)
     ├── accounts/             # режим --auth standard
     ├── home/
-    ├── api/                  # пресеты standard и full
+    ├── api/                  # пресеты standard, chartjs, full
     ├── templates/
-    ├── static/
+    ├── static/               # в т.ч. chartjs/ при фиче Chart.js
     ├── media/
     ├── locale/
     └── db.sqlite3            # после migrate
+```
+
+В пресете `plain` структура другая — без приложений и статики:
+
+```text
+<целевой каталог>/
+├── requirements.txt          # Django и python-dotenv
+├── README.md
+├── .gitignore
+├── env/
+└── src/
+    ├── manage.py
+    ├── .env
+    ├── .env.example
+    ├── <project_name>/
+    │   ├── settings.py
+    │   ├── urls.py
+    │   ├── views.py
+    │   ├── asgi.py
+    │   └── wsgi.py
+    ├── templates/
+    │   └── home.html
+    └── db.sqlite3
 ```
 
 В режиме исходников рядом также находятся `create_project.py`, `scaffold/`
@@ -292,12 +355,15 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
   готовых возможностей;
 - секция «Стек технологий» из трёх карточек: Backend, Frontend,
   Инфраструктура;
+- секция «Скорость запуска» с диаграммой Chart.js — только при фиче
+  `chartjs` (файл `home/components/chartjs.html` лежит в
+  `scaffold/features/chartjs/src/home/templates/home/components/`);
 - hero, «О шаблоне» и «Стек технологий» занимают минимум высоту экрана
   (hero — минус высота шапки); если контент выше, раздел растёт,
   подвал идёт следом;
 - якоря `#hero`, `#about`, `#stack`, `#stack-backend`, `#stack-frontend`,
-  `#stack-infra` — на них ведут ссылки в шапке (у «Стек технологий»
-  выпадающее меню) и в подвале.
+  `#stack-infra`, `#chartjs` — на них ведут ссылки в шапке (у «Стек
+  технологий» выпадающее меню) и в подвале.
 
 Контакты, тарифы, юридические страницы и доменные разделы не включены.
 
@@ -328,6 +394,8 @@ Django 5.2 LTS не предлагается на Python 3.14, так как о�
 - `js/script.js` — прокрутка, мини-меню, сообщения, предпросмотр аватара,
   tooltips;
 - `js/admin.js` — предпросмотр изображений в админке;
+- `chartjs/chart.umd.min.js`, `css/chartjs.css`, `js/chartjs-init.js` —
+  только при фиче `chartjs`; библиотека лежит локально, к CDN обращений нет;
 - `fonts/Roboto` — Regular, Medium, Bold, Black;
 - `img/logo.png` — логотип проекта (256×256, из `cdp_logo.ico`),
   используется в шапке, мини-шапке, подвале и админ-панели;
@@ -382,8 +450,8 @@ production укажите SMTP-настройки и смените `EMAIL_BACKE
   выбора файла, ещё до сохранения.
 - После сохранения профиля выводится сообщение «Данные успешно обновлены».
 - Старый файл аватара удаляется сигналом.
-- Суперпользователь создаётся скриптом с e-mail и паролем; в режиме
-  `standard` логин (`username`) запрашивается отдельно.
+- Суперпользователь создаётся скриптом с e-mail и паролем; в режимах
+  `standard` и `plain` логин (`username`) запрашивается отдельно.
 - Суперпользователь видит список пользователей и может удалять неактивных.
 - Самостоятельное удаление суперпользователя запрещено.
 
@@ -420,7 +488,7 @@ PY
 
 ## Зависимости генерируемого проекта
 
-В `scaffold/requirements.txt` зафиксированы:
+В `scaffold/requirements.txt` (пресеты с лендингом) зафиксированы:
 
 | Пакет | Версия | Назначение |
 |---|---|---|
@@ -432,6 +500,12 @@ PY
 | Pillow | 13.0.0 | изображения и аватары |
 | python-dotenv | 1.2.4 | загрузка `.env` |
 | pytils | 0.4.4 | транслитерация |
+
+`scaffold/plain/requirements.txt` содержит только `Django` и
+`python-dotenv` — у «чистого Django» нет сторонних пакетов.
+
+Chart.js в `requirements.txt` не попадает: это клиентская библиотека,
+она лежит готовым файлом в `src/static/chartjs/chart.umd.min.js`.
 
 Транзитивно устанавливаются `asgiref`, `sqlparse` и
 `django-ranged-response`.

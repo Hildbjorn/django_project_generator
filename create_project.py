@@ -111,6 +111,12 @@ FEATURES = {
             'djangorestframework==3.18.3',
         ),
     },
+    'chartjs': {
+        'label': 'Chart.js',
+        'description': 'локальная библиотека графиков и раздел с графиком',
+        'requires': (),
+        'requirements': (),
+    },
     'tests': {
         'label': 'Тесты',
         'description': 'smoke-тесты главной и аккаунтов',
@@ -125,7 +131,7 @@ FEATURES = {
     },
 }
 
-FEATURE_ORDER = ('api', 'tests', 'ruff')
+FEATURE_ORDER = ('api', 'chartjs', 'tests', 'ruff')
 
 AUTH_MODES = {
     'custom': {
@@ -152,21 +158,42 @@ AUTH_MODE_BY_FEATURE = {
     data['feature']: mode for mode, data in AUTH_MODES.items()
 }
 
+# База проекта: full — лендинг, Bootstrap, HTMX, SCSS и авторизация;
+# plain — только Django и админка.
+BASE_FULL = 'full'
+BASE_PLAIN = 'plain'
+PLAIN_FEATURE = 'plain'
+
 PRESETS = {
+    'plain': {
+        'label': 'Чистый Django',
+        'description': 'только Django и админка, без дополнений',
+        'features': (),
+        'base': BASE_PLAIN,
+    },
     'minimal': {
         'label': 'Минимальный',
-        'description': 'только база: Django, users, лендинг, Bootstrap, HTMX',
+        'description': 'база с лендингом, без DRF и надстроек',
         'features': (),
+        'base': BASE_FULL,
     },
     'standard': {
         'label': 'Стандартный',
         'description': 'база + DRF API',
         'features': ('api',),
+        'base': BASE_FULL,
+    },
+    'chartjs': {
+        'label': 'С графиками',
+        'description': 'база + DRF API + локальный Chart.js',
+        'features': ('api', 'chartjs'),
+        'base': BASE_FULL,
     },
     'full': {
         'label': 'Полный',
-        'description': 'база + DRF API + тесты + ruff',
-        'features': ('api', 'tests', 'ruff'),
+        'description': 'база + DRF API + Chart.js + тесты + ruff',
+        'features': ('api', 'chartjs', 'tests', 'ruff'),
+        'base': BASE_FULL,
     },
 }
 
@@ -443,6 +470,10 @@ class Steps:
 UI = Console()
 
 
+class ConfigError(Exception):
+    """Некорректный состав проекта: обрабатывается как ошибка мастера."""
+
+
 def fail(message, code=1):
     UI.error(message)
     raise SystemExit(code)
@@ -516,7 +547,8 @@ def parse_args():
         choices=tuple(PRESETS),
         default=None,
         help=(
-            'состав проекта: minimal, standard (по умолчанию) или full; '
+            'состав проекта: plain (чистый Django), minimal, '
+            'standard (по умолчанию), chartjs или full; '
             'без флага мастер спросит вариант'
         ),
     )
@@ -526,7 +558,8 @@ def parse_args():
         default=None,
         help=(
             'авторизация: custom (кастомный users, по умолчанию) '
-            'или standard (django.contrib.auth.User)'
+            'или standard (django.contrib.auth.User); '
+            'для пресета plain не используется'
         ),
     )
     for name, data in FEATURES.items():
@@ -655,6 +688,18 @@ def run_self_test():
         'features/auth_custom/src/static/img/no_photo.svg',
         'features/auth_standard/src/accounts/views.py',
         'features/api/src/api/urls.py',
+        'features/chartjs/src/static/chartjs/chart.umd.min.js',
+        'features/chartjs/src/home/templates/home/components/chartjs.html',
+        'features/chartjs/src/static/js/chartjs-init.js',
+        'features/chartjs/src/static/css/chartjs.css',
+        'plain/src/project_package/settings.py',
+        'plain/src/project_package/urls.py',
+        'plain/src/project_package/views.py',
+        'plain/src/templates/home.html',
+        'plain/src/.env.example',
+        'plain/README.md',
+        'plain/requirements.txt',
+        'plain/.gitignore',
     )
     for relative in required:
         if not (SCAFFOLD_DIR / relative).is_file():
@@ -685,6 +730,7 @@ def run_self_test():
                 quiet=True,
                 features=(
                     'api',
+                    'chartjs',
                     'tests',
                     'ruff',
                     AUTH_MODES['custom']['feature'],
@@ -692,7 +738,13 @@ def run_self_test():
             )
             replace_placeholders(
                 'self_test',
-                ('api', 'tests', 'ruff', AUTH_MODES['custom']['feature']),
+                (
+                    'api',
+                    'chartjs',
+                    'tests',
+                    'ruff',
+                    AUTH_MODES['custom']['feature'],
+                ),
             )
             copied = (
                 SRC_DIR / 'self_test' / 'settings.py',
@@ -705,6 +757,10 @@ def run_self_test():
                 SRC_DIR / 'api' / 'tests.py',
                 SRC_DIR / 'home' / 'tests.py',
                 SRC_DIR / 'users' / 'tests.py',
+                SRC_DIR / 'static' / 'chartjs' / 'chart.umd.min.js',
+                SRC_DIR / 'static' / 'js' / 'chartjs-init.js',
+                SRC_DIR / 'static' / 'css' / 'chartjs.css',
+                SRC_DIR / 'home' / 'templates' / 'home' / 'components' / 'chartjs.html',
                 BASE_DIR / '.gitignore',
             )
             for path in copied:
@@ -723,6 +779,13 @@ def run_self_test():
                 fail('Самопроверка: в settings.py нет настроек DRF.')
             if "AUTH_USER_MODEL = 'users.Profile'" not in text:
                 fail('Самопроверка: в settings.py нет AUTH_USER_MODEL.')
+            layout = (
+                SRC_DIR / 'templates' / 'layout' / 'base.html'
+            ).read_text(encoding='utf-8')
+            if 'feature:' in layout:
+                fail('Самопроверка: в base.html остались маркеры фич.')
+            if 'chart.umd.min.js' not in layout:
+                fail('Самопроверка: Chart.js не подключён в base.html.')
             readme = (BASE_DIR / 'README.md').read_text(encoding='utf-8')
             for token in ('/api/', 'manage.py test', 'ruff'):
                 if token not in readme:
@@ -776,6 +839,89 @@ def run_self_test():
     finally:
         BASE_DIR, SRC_DIR = old_base, old_src
     UI.ok('Пресеты: ок')
+
+    # «Чистый Django»: только Django, админка и страница-заглушка.
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix='django_project_generator_copy_'
+        ) as tmp:
+            BASE_DIR = Path(tmp)
+            SRC_DIR = BASE_DIR / 'src'
+            SRC_DIR.mkdir()
+            plain_features = resolve_features('plain', {}, DEFAULT_AUTH)
+            if plain_features != (PLAIN_FEATURE,):
+                fail(
+                    'Самопроверка: пресет plain собрал лишние фичи: '
+                    f'{plain_features}.'
+                )
+            copy_scaffold('plain_test', quiet=True, features=plain_features)
+            replace_placeholders('plain_test', plain_features)
+            write_requirements('6.1.4', plain_features)
+            for relative in (
+                'common',
+                'home',
+                'users',
+                'accounts',
+                'api',
+                'templates/layout',
+                'static/css/main.css',
+                'static/bootstrap',
+                'static/htmx',
+            ):
+                if (SRC_DIR / relative).exists():
+                    fail(f'Самопроверка: plain оставил {relative}.')
+            for relative in (
+                'plain_test/settings.py',
+                'plain_test/urls.py',
+                'plain_test/views.py',
+                'templates/home.html',
+                '.env.example',
+            ):
+                if not (SRC_DIR / relative).exists():
+                    fail(f'Самопроверка: plain не создал {relative}.')
+            text = (SRC_DIR / 'plain_test' / 'settings.py').read_text(
+                encoding='utf-8'
+            )
+            for token in ('django_bootstrap5', 'captcha', 'users', 'accounts'):
+                if token in text:
+                    fail(f'Самопроверка: plain упоминает «{token}» в settings.')
+            requirements = (BASE_DIR / 'requirements.txt')
+            if not requirements.exists():
+                fail('Самопроверка: plain не создал requirements.txt.')
+            req_text = requirements.read_text(encoding='utf-8')
+            for token in ('bootstrap', 'htmx', 'captcha', 'Pillow'):
+                if token in req_text:
+                    fail(f'Самопроверка: plain требует «{token}».')
+            readme = (BASE_DIR / 'README.md').read_text(encoding='utf-8')
+            for token in ('/api/', 'manage.py test', 'ruff'):
+                if token in readme:
+                    fail(f'Самопроверка: README.md plain упоминает «{token}».')
+            if 'feature:' in readme:
+                fail('Самопроверка: в README.md plain остались маркеры.')
+            try:
+                resolve_features('plain', {'api': True}, DEFAULT_AUTH)
+            except ConfigError:
+                pass
+            else:
+                fail('Самопроверка: plain разрешил включить DRF API.')
+    finally:
+        BASE_DIR, SRC_DIR = old_base, old_src
+    UI.ok('Чистый Django: ок')
+
+    # CSS файлов фич подключаются напрямую, без сборки SCSS,
+    # поэтому в них не должно быть SCSS-синтаксиса.
+    for css_path in sorted(
+        (SCAFFOLD_DIR / 'features').glob('*/src/static/css/*.css')
+    ):
+        text = css_path.read_text(encoding='utf-8')
+        rel = css_path.relative_to(SCAFFOLD_DIR)
+        if '//' in text:
+            fail(f'Самопроверка: в {rel} есть SCSS-комментарий //.')
+        if re.search(r'^\s*&', text, re.MULTILINE):
+            fail(f'Самопроверка: в {rel} осталась SCSS-вложенность.')
+        if text.count('{') != text.count('}'):
+            fail(f'Самопроверка: в {rel} несбалансированные скобки.')
+    UI.ok('CSS фич: ок')
 
     # Порядок вопросов: режим авторизации и состав должны определиться
     # раньше, чем спрашиваются данные суперпользователя.
@@ -834,6 +980,10 @@ def check_scaffold():
         fail('В scaffold отсутствует src/project_package.')
     if not (SCAFFOLD_DIR / 'requirements.txt').is_file():
         fail('В scaffold отсутствует requirements.txt.')
+    if not (SCAFFOLD_DIR / 'plain' / 'src' / 'project_package').is_dir():
+        fail('В scaffold отсутствует plain/src/project_package.')
+    if not (SCAFFOLD_DIR / 'plain' / 'requirements.txt').is_file():
+        fail('В scaffold отсутствует plain/requirements.txt.')
     if not VIRTUALENV_PYZ.is_file():
         UI.warn(
             'virtualenv.pyz не найден. '
@@ -1038,8 +1188,9 @@ def collect_feature_overrides(args):
 
 
 def all_feature_names():
-    """Все имена фич, включая взаимоисключающие режимы авторизации."""
-    names = list(FEATURE_ORDER)
+    """Все имена фич, включая режимы базы и авторизации."""
+    names = [PLAIN_FEATURE]
+    names.extend(FEATURE_ORDER)
     for data in AUTH_MODES.values():
         names.append(data['feature'])
     return tuple(names)
@@ -1047,18 +1198,39 @@ def all_feature_names():
 
 def auth_feature(auth):
     if auth not in AUTH_MODES:
-        fail(f'Неизвестный режим авторизации: {auth}')
+        raise ConfigError(f'Неизвестный режим авторизации: {auth}')
     return AUTH_MODES[auth]['feature']
+
+
+def is_plain(features):
+    """Проект собран на «чистом Django», без лендинга и авторизации."""
+    return PLAIN_FEATURE in set(features)
 
 
 def resolve_features(preset, overrides, auth=DEFAULT_AUTH):
     """Собирает набор фич из пресета, переключений и режима авторизации."""
     if preset not in PRESETS:
-        fail(f'Неизвестный пресет: {preset}')
-    features = set(PRESETS[preset]['features'])
+        raise ConfigError(f'Неизвестный пресет: {preset}')
+    data = PRESETS[preset]
+    if data['base'] == BASE_PLAIN:
+        requested = [
+            name for name, enabled in overrides.items()
+            if enabled and name in FEATURES
+        ]
+        if requested:
+            labels = ', '.join(
+                f'«{FEATURES[name]["label"]}»' for name in requested
+            )
+            raise ConfigError(
+                f'Пресет «{data["label"]}» не поддерживает опции: {labels}. '
+                'Выберите базу с лендингом — например, minimal.'
+            )
+        return (PLAIN_FEATURE,)
+
+    features = set(data['features'])
     for name, enabled in overrides.items():
         if name not in FEATURES:
-            fail(f'Неизвестная опция: {name}')
+            raise ConfigError(f'Неизвестная опция: {name}')
         if enabled:
             features.add(name)
         else:
@@ -1066,7 +1238,7 @@ def resolve_features(preset, overrides, auth=DEFAULT_AUTH):
     for name in list(features):
         for required in FEATURES[name]['requires']:
             if required not in features:
-                fail(
+                raise ConfigError(
                     f'Опция «{FEATURES[name]["label"]}» требует '
                     f'«{FEATURES[required]["label"]}».'
                 )
@@ -1076,6 +1248,8 @@ def resolve_features(preset, overrides, auth=DEFAULT_AUTH):
 
 
 def feature_label(name):
+    if name == PLAIN_FEATURE:
+        return 'Чистый Django'
     if name in FEATURES:
         return FEATURES[name]['label']
     if name in AUTH_MODE_BY_FEATURE:
@@ -1085,11 +1259,13 @@ def feature_label(name):
 
 def describe_features(features):
     """Человекочитаемый состав проекта без служебных имён фич."""
+    if is_plain(features):
+        return 'только Django и админка'
     extras = [name for name in FEATURE_ORDER if name in features]
     auth = None
-    for mode, data in AUTH_MODES.items():
+    for data in AUTH_MODES.values():
         if data['feature'] in features:
-            auth = AUTH_MODES[mode]['label']
+            auth = data['label']
             break
     parts = []
     if auth:
@@ -1135,15 +1311,22 @@ def choose_features(preset=None, overrides=None, auth=None):
     """Спрашивает состав проекта, если он не задан флагами."""
     overrides = overrides or {}
     if preset is not None or overrides or auth is not None:
+        preset = preset or DEFAULT_PRESET
+        if PRESETS[preset]['base'] == BASE_PLAIN and auth is not None:
+            UI.warn(
+                'Пресет «Чистый Django» не использует авторизацию — '
+                'флаг --auth проигнорирован.'
+            )
         return resolve_features(
-            preset or DEFAULT_PRESET,
+            preset,
             overrides,
             auth or DEFAULT_AUTH,
         )
 
     UI.section('Состав проекта')
     UI.hint(
-        'База во всех пресетах: Django, лендинг, Bootstrap, HTMX, SCSS.'
+        'Пресеты с лендингом используют базу: Django, лендинг, Bootstrap, '
+        'HTMX, SCSS. «Чистый Django» — только Django и админка.'
     )
     for index, (key, data) in enumerate(PRESETS.items(), start=1):
         mark = ''
@@ -1176,6 +1359,13 @@ def choose_features(preset=None, overrides=None, auth=None):
                 auth_mode = choose_auth_mode()
                 return ask_features_manually(auth_mode)
         UI.error('Введите номер варианта из списка.')
+
+    if PRESETS[chosen]['base'] == BASE_PLAIN:
+        UI.hint(
+            'В пресете «Чистый Django» других вопросов нет: '
+            'только настройки и пустая страница.'
+        )
+        return resolve_features(chosen, {}, DEFAULT_AUTH)
 
     auth_mode = choose_auth_mode()
     return resolve_features(chosen, {}, auth_mode)
@@ -1434,7 +1624,8 @@ def prepare_venv():
 
 
 def write_requirements(django_version, features=()):
-    template = (SCAFFOLD_DIR / 'requirements.txt').read_text(encoding='utf-8')
+    template_path = scaffold_base(features) / 'requirements.txt'
+    template = template_path.read_text(encoding='utf-8')
     lines = template.splitlines()
     updated = []
     replaced = False
@@ -1454,7 +1645,7 @@ def write_requirements(django_version, features=()):
     requirements_path = BASE_DIR / 'requirements.txt'
     requirements_path.write_text('\n'.join(updated) + '\n', encoding='utf-8')
     suffix = ''
-    if features:
+    if features and not is_plain(features):
         suffix = f' (+{describe_features(features)})'
     UI.info(f'requirements.txt: Django {django_version}{suffix}')
     return requirements_path
@@ -1487,8 +1678,16 @@ def create_startproject(project_name, python_exe):
     )
 
 
+def scaffold_base(features):
+    """Каталог scaffold с нужной базой: полной или «чистым Django»."""
+    if is_plain(features):
+        return SCAFFOLD_DIR / 'plain'
+    return SCAFFOLD_DIR
+
+
 def copy_scaffold(project_name, quiet=False, features=()):
-    scaffold_src = SCAFFOLD_DIR / 'src'
+    base = scaffold_base(features)
+    scaffold_src = base / 'src'
     features = set(features)
 
     shutil.copytree(
@@ -1506,15 +1705,16 @@ def copy_scaffold(project_name, quiet=False, features=()):
         else:
             shutil.copy2(item, target)
 
-    gitignore = SCAFFOLD_DIR / '.gitignore'
+    gitignore = base / '.gitignore'
     if gitignore.is_file():
         shutil.copy2(gitignore, BASE_DIR / '.gitignore')
 
-    readme = SCAFFOLD_DIR / 'README.md'
+    readme = base / 'README.md'
     if readme.is_file() and not (BASE_DIR / 'README.md').exists():
         shutil.copy2(readme, BASE_DIR / 'README.md')
 
-    apply_features(features)
+    if not is_plain(features):
+        apply_features(features)
 
 
 def apply_features(features):
@@ -1523,6 +1723,8 @@ def apply_features(features):
     features_dir = SCAFFOLD_DIR / 'features'
     with_tests = 'tests' in features
     for name in features:
+        if name == PLAIN_FEATURE:
+            continue
         base = features_dir / name
         sources = [base / 'src']
         if with_tests:
@@ -1713,7 +1915,16 @@ def ensure_valid_password(python_exe, password):
         password = ask_password()
 
 
-def makemigrations(python_exe, auth=DEFAULT_AUTH):
+def makemigrations(python_exe, auth=DEFAULT_AUTH, features=()):
+    if is_plain(features):
+        manage_command(
+            python_exe,
+            'migrate',
+            '--noinput',
+            capture=not UI.verbose,
+            status='Применяю миграции',
+        )
+        return
     app = 'users' if auth == 'custom' else 'accounts'
     manage_command(
         python_exe,
@@ -1732,12 +1943,19 @@ def makemigrations(python_exe, auth=DEFAULT_AUTH):
     )
 
 
-def create_superuser(python_exe, email, password, auth=DEFAULT_AUTH, username=None):
+def create_superuser(
+    python_exe,
+    email,
+    password,
+    auth=DEFAULT_AUTH,
+    username=None,
+    features=(),
+):
     env = {
         'DJANGO_SUPERUSER_EMAIL': email,
         'DJANGO_SUPERUSER_PASSWORD': password,
     }
-    if auth == 'standard':
+    if is_plain(features) or auth == 'standard':
         env['DJANGO_SUPERUSER_USERNAME'] = username or 'admin'
     manage_command(
         python_exe,
@@ -1911,11 +2129,15 @@ def main():
 
     project_name = ask_project_name()
     django_choice = choose_django_version()
-    features = choose_features(
-        args.preset,
-        collect_feature_overrides(args),
-        args.auth,
-    )
+    try:
+        features = choose_features(
+            args.preset,
+            collect_feature_overrides(args),
+            args.auth,
+        )
+    except ConfigError as exc:
+        fail(str(exc))
+    plain = is_plain(features)
     auth_mode = DEFAULT_AUTH
     for mode, data in AUTH_MODES.items():
         if data['feature'] in features:
@@ -1923,7 +2145,14 @@ def main():
             break
 
     UI.section('Суперпользователь')
-    if auth_mode == 'standard':
+    if plain:
+        UI.info(
+            'Режим «Чистый Django»: вход в админку по логину (username).'
+        )
+        username = ask_username()
+        email = ask_email()
+        login = f'{username} / {email}'
+    elif auth_mode == 'standard':
         UI.info(
             'Режим «Стандартный Django»: вход по логину (username), '
             'e-mail используется только для писем.'
@@ -1945,7 +2174,8 @@ def main():
     UI.kv('Django', django_choice['version'])
     UI.kv('Python', sys.version.split()[0])
     UI.kv('Состав', describe_features(features))
-    UI.kv('Авторизация', AUTH_MODES[auth_mode]['label'])
+    if not plain:
+        UI.kv('Авторизация', AUTH_MODES[auth_mode]['label'])
     if username:
         UI.kv('Логин SU', username)
     UI.kv('E-mail SU', email)
@@ -1990,11 +2220,18 @@ def main():
     UI.ok('Пароль прошёл валидацию Django')
 
     steps.next('Миграции')
-    makemigrations(python_exe, auth_mode)
+    makemigrations(python_exe, auth_mode, features)
     UI.ok('Миграции применены')
 
     steps.next('Суперпользователь')
-    create_superuser(python_exe, email, password, auth_mode, username)
+    create_superuser(
+        python_exe,
+        email,
+        password,
+        auth_mode,
+        username,
+        features,
+    )
     UI.ok(f'Суперпользователь {login} создан')
 
     steps.next('Проверка проекта')
