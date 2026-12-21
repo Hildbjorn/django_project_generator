@@ -1653,13 +1653,49 @@ def write_requirements(django_version, features=()):
 
 def install_requirements(python_exe, requirements_path):
     UI.hint('Установка зависимостей может занять несколько минут.')
-    run_command(
-        [python_exe, '-m', 'pip', 'install', '-r', requirements_path],
-        cwd=BASE_DIR,
-        env=venv_environment(),
-        capture=not UI.verbose,
-        status='Устанавливаю зависимости (pip)',
+    attempts = (
+        ('--timeout', '60', '--retries', '5'),
+        ('--timeout', '120', '--retries', '10'),
     )
+    last_error = None
+    for attempt, pip_args in enumerate(attempts, start=1):
+        if attempt > 1:
+            UI.warn('Повторяю установку с увеличенными таймаутами...')
+            time.sleep(2)
+        try:
+            run_command(
+                [
+                    python_exe,
+                    '-m',
+                    'pip',
+                    'install',
+                    '-r',
+                    requirements_path,
+                    *pip_args,
+                ],
+                cwd=BASE_DIR,
+                env=venv_environment(),
+                capture=not UI.verbose,
+                status='Устанавливаю зависимости (pip)',
+            )
+            return
+        except subprocess.CalledProcessError as exc:
+            last_error = exc
+
+    UI.error(
+        'Не удалось установить зависимости: PyPI недоступен или отвечает '
+        'слишком медленно.'
+    )
+    UI.hint(
+        'Проверьте сеть или прокси. Если PyPI доступен через зеркало, '
+        'задайте PIP_INDEX_URL.'
+    )
+    UI.hint(
+        'Можно повторить вручную: '
+        f'{venv_python()} -m pip install --timeout 120 --retries 10 '
+        f'-r {requirements_path}'
+    )
+    raise SystemExit(last_error.returncode or 1)
 
 
 def create_startproject(project_name, python_exe):
