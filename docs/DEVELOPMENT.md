@@ -45,7 +45,8 @@ django_project_generator/
 ├── docs/
 │   ├── USAGE.md
 │   ├── TROUBLESHOOTING.md
-│   └── DEVELOPMENT.md
+│   ├── DEVELOPMENT.md
+│   └── ASP.NET_SPEC.md    # ТЗ отдельного ASP.NET-генератора (не входит в .pyz)
 └── README.md
 ```
 
@@ -282,3 +283,15 @@ square(256).save(
 
 При добавлении нового режима достаточно завести фичу, добавить её в
 `AUTH_MODES`/`AUTH_ORDER`, расставить маркеры и расширить `--self-test`.
+
+## Отдельный генератор для ASP.NET
+
+`docs/ASP.NET_SPEC.md` — ТЗ на отдельный проект `aspnet_project_generator`
+(нативный .NET global tool `apg`). Документ описывает архитектуру, пресеты,
+режимы авторизации, пайплайн, тесты и roadmap.
+
+На текущий генератор он не влияет: `build_single_file.py` пакует только
+`create_project.py`, `scaffold/`, `virtualenv.pyz` и `README.md`, поэтому
+`docs/` можно менять без пересборки `cdp.pyz`. ТЗ ведётся вместе с
+реализацией в отдельном репозитории; при расхождении приоритет у кода
+нового репозитория.

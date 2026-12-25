@@ -202,3 +202,5 @@ py cdp.pyz --preset minimal --auth standard
   и решения.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — устройство `.pyz`, сборка,
   проверка и обновление.
+- [docs/ASP.NET_SPEC.md](docs/ASP.NET_SPEC.md) — ТЗ и план отдельного
+  генератора для ASP.NET Core (`apg`); на текущий `.pyz` не влияет.
